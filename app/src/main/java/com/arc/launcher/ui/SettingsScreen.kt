@@ -1,0 +1,522 @@
+package com.arc.launcher.ui
+
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.ViewModule
+import androidx.compose.material.icons.outlined.ScreenLockPortrait
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Opacity
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.Pinch
+import androidx.compose.material.icons.outlined.SwipeDown
+import androidx.compose.material.icons.outlined.SwipeUp
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import com.arc.launcher.data.next
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arc.launcher.LauncherEvent
+import com.arc.launcher.LauncherState
+import com.arc.launcher.data.AppInfo
+import com.arc.launcher.data.Gesture
+import com.arc.launcher.data.GestureAction
+
+fun actionLabel(action: GestureAction, apps: List<AppInfo>): String = when (action) {
+    is GestureAction.LaunchApp -> "Open " + (apps.firstOrNull { it.key == action.appKey }?.label ?: "app")
+    else -> action.title
+}
+
+@Composable
+fun LauncherSettingsScreen(
+    state: LauncherState,
+    isDefaultLauncher: Boolean,
+    accessibilityEnabled: Boolean,
+    onEvent: (LauncherEvent) -> Unit,
+    notificationAccess: Boolean = false,
+) {
+    var pickerFor by remember { mutableStateOf<Gesture?>(null) }
+    var showLocks by remember { mutableStateOf(false) }
+    BackHandler { onEvent(LauncherEvent.CloseSettings) }
+
+    Surface(Modifier.fillMaxSize().testTag("settings"), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.systemBarsPadding().verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Launcher settings", fontSize = 22.sp, color = Color.White, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onEvent(LauncherEvent.CloseSettings) }, modifier = Modifier.testTag("close_settings")) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+
+            val look = state.appearance
+            SectionTitle("Appearance")
+            ChoiceRow(
+                "Theme", Icons.Outlined.DarkMode, "look_theme", look.theme, com.arc.launcher.data.ThemeMode.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(theme = it))) }
+            ChoiceRow(
+                "Accent colour", Icons.Outlined.Palette, "look_accent", look.accent, com.arc.launcher.data.Accent.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(accent = it))) }
+            ChoiceRow(
+                "Icon size", Icons.Outlined.PhotoSizeSelectLarge, "look_icons", look.iconSize, com.arc.launcher.data.IconSize.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(iconSize = it))) }
+            ChoiceRow(
+                "Icon shape", Icons.Outlined.Category, "look_shape", look.iconShape, com.arc.launcher.data.IconShape.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(iconShape = it))) }
+            ChoiceRow(
+                "Icon style", Icons.Outlined.Style, "look_icon_style", look.iconStyle, com.arc.launcher.data.IconStyle.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(iconStyle = it))) }
+            ChoiceRow(
+                "Home grid", Icons.Outlined.GridView, "look_grid", look.gridSize, com.arc.launcher.data.GridSize.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(gridSize = it))) }
+            Row(
+                Modifier.fillMaxWidth().clickable { onEvent(LauncherEvent.SetAppearance(look.copy(homeClock = !look.homeClock))) }
+                    .padding(horizontal = 20.dp, vertical = 8.dp).testTag("look_clock"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingIcon(Icons.Outlined.Schedule)
+                Text("Clock on Home", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(checked = look.homeClock, onCheckedChange = null)
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable { onEvent(LauncherEvent.SetAppearance(look.copy(showHomeLabels = !look.showHomeLabels))) }
+                    .padding(horizontal = 20.dp, vertical = 8.dp).testTag("look_labels"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingIcon(Icons.Outlined.Label)
+                Text("Show app names on Home", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(checked = look.showHomeLabels, onCheckedChange = null)
+            }
+            ChoiceRow(
+                "Badge style", Icons.Outlined.Notifications, "look_badges", look.badgeStyle, com.arc.launcher.data.BadgeStyle.entries, { it.title },
+            ) { onEvent(LauncherEvent.SetAppearance(look.copy(badgeStyle = it))) }
+            SettingRow(
+                title = "Wallpaper", subtitle = "Change your wallpaper",
+                modifier = Modifier.clickable { onEvent(LauncherEvent.ChangeWallpaper) }.testTag("look_wallpaper"),
+                icon = Icons.Outlined.Wallpaper,
+            )
+            SettingRow(
+                title = "Widgets", subtitle = "Add a widget to Home",
+                modifier = Modifier.clickable { onEvent(LauncherEvent.OpenWidgetPicker) }.testTag("look_widgets"),
+                icon = Icons.Outlined.Widgets,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SectionTitle("Lock screen & clock")
+            ChoiceRow("Clock style", Icons.Outlined.Schedule, "look_face", look.clockFace, com.arc.launcher.data.ClockFace.entries, { it.title }) {
+                onEvent(LauncherEvent.SetAppearance(look.copy(clockFace = it)))
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable { onEvent(LauncherEvent.SetAppearance(look.copy(cover = !look.cover))) }
+                    .padding(horizontal = 20.dp, vertical = 8.dp).testTag("look_cover"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingIcon(Icons.Outlined.ScreenLockPortrait)
+                Column(Modifier.weight(1f)) {
+                    Text("Cover screen", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                    Text("Shows the clock above the lock screen when the phone wakes; swipe up to unlock", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+                Switch(checked = look.cover, onCheckedChange = null)
+            }
+            if (look.cover) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val overlay = android.provider.Settings.canDrawOverlays(ctx)
+                SettingRow(
+                    title = "Display over other apps",
+                    subtitle = if (overlay) "Allowed · the cover opens every time" else "Recommended · without it some phones skip the cover",
+                    action = if (overlay) null else ("Allow" to { onEvent(LauncherEvent.RequestOverlayPermission) }),
+                    modifier = Modifier.testTag("perm_overlay"),
+                    icon = Icons.Outlined.Layers,
+                )
+                SettingRow(
+                    title = "Preview cover", subtitle = "See it now",
+                    modifier = Modifier.clickable { onEvent(LauncherEvent.PreviewCover) }.testTag("cover_preview"),
+                    icon = Icons.Outlined.Visibility,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    val on = !look.weather
+                    onEvent(LauncherEvent.SetAppearance(look.copy(weather = on)))
+                    if (on) onEvent(LauncherEvent.RequestLocation)
+                }.padding(horizontal = 20.dp, vertical = 8.dp).testTag("look_weather"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingIcon(Icons.Outlined.WbCloudy)
+                Column(Modifier.weight(1f)) {
+                    Text("Weather on the clock", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                    Text("Uses your rough location and Open-Meteo", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+                Switch(checked = look.weather, onCheckedChange = null)
+            }
+            SettingRow(
+                title = "Screensaver", subtitle = "Pick \"Arc clock\" to show it while charging",
+                modifier = Modifier.clickable { onEvent(LauncherEvent.OpenScreensaverSettings) }.testTag("screensaver"),
+                icon = Icons.Outlined.Bedtime,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SectionTitle("Widgets")
+            ChoiceRow("Glass tint", Icons.Outlined.Palette, "glass_tint", look.glassTint, com.arc.launcher.data.GlassTint.entries, { it.title }) {
+                onEvent(LauncherEvent.SetAppearance(look.copy(glassTint = it)))
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingIcon(Icons.Outlined.Opacity)
+                Column(Modifier.weight(1f)) {
+                    Text("Glass opacity · ${look.glassOpacity}%", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = Modifier.testTag("glass_opacity_label"))
+                    var draft by androidx.compose.runtime.remember(look.glassOpacity) { androidx.compose.runtime.mutableFloatStateOf(look.glassOpacity.toFloat()) }
+                    androidx.compose.material3.Slider(
+                        value = draft, onValueChange = { draft = it }, valueRange = 0f..90f, steps = 17,
+                        onValueChangeFinished = { onEvent(LauncherEvent.SetAppearance(look.copy(glassOpacity = draft.toInt()))) },
+                        modifier = Modifier.testTag("glass_opacity"),
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            EdgeLightSection(state, accessibilityEnabled, onEvent)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SectionTitle("App drawer")
+            val prefs = state.prefs
+            val view = when {
+                prefs.details -> com.arc.launcher.data.DrawerView.DETAILS
+                prefs.listView -> com.arc.launcher.data.DrawerView.LIST
+                else -> com.arc.launcher.data.DrawerView.GRID
+            }
+            ChoiceRow("Layout", Icons.Outlined.ViewModule, "drawer_view", view, com.arc.launcher.data.DrawerView.entries, { it.title }) {
+                onEvent(LauncherEvent.SetDrawerView(it))
+            }
+            ChoiceRow("Sort apps", Icons.AutoMirrored.Outlined.Sort, "drawer_sort", prefs.sort, com.arc.launcher.data.DrawerSort.entries, { it.title }) {
+                onEvent(LauncherEvent.SetDrawerSort(it))
+            }
+            ChoiceRow("Drawer icon size", Icons.Outlined.PhotoSizeSelectLarge, "drawer_icons", prefs.iconSize, com.arc.launcher.data.IconSize.entries, { it.title }) {
+                onEvent(LauncherEvent.SetDrawerIconSize(it))
+            }
+            fun lists(most: Boolean = prefs.showMostUsed, least: Boolean = prefs.showLeastUsed, notified: Boolean = prefs.showNotified, tint: Boolean = prefs.usageTint) =
+                onEvent(LauncherEvent.SetUsageLists(most, least, notified, tint))
+            ToggleRow("Most used apps", "Top 5 by screen time this week", Icons.Outlined.TrendingUp, prefs.showMostUsed, "toggle_list_most") { lists(most = it) }
+            ToggleRow("Least used apps", "5 apps you rarely open", Icons.Outlined.TrendingDown, prefs.showLeastUsed, "toggle_list_least") { lists(least = it) }
+            ToggleRow("Most notifications", "Top 5 senders this week · needs Notification access", Icons.Outlined.NotificationsActive, prefs.showNotified, "toggle_list_notified") { lists(notified = it) }
+            ToggleRow("Usage tint", "Shade apps by how much you use them", Icons.Outlined.Gradient, prefs.usageTint, "toggle_usage_tint") { lists(tint = it) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            SectionTitle("Gestures")
+            Gesture.entries.forEach { g ->
+                val current = state.gestures[g]
+                ChoiceRow(
+                    g.title,
+                    when (g) {
+                        Gesture.SWIPE_UP -> Icons.Outlined.SwipeUp
+                        Gesture.SWIPE_DOWN -> Icons.Outlined.SwipeDown
+                        Gesture.DOUBLE_TAP -> Icons.Outlined.TouchApp
+                        Gesture.PINCH_IN -> Icons.Outlined.Pinch
+                    },
+                    "gesture_${g.name}",
+                    current,
+                    GestureAction.fixed + listOf<GestureAction?>(null),
+                    { a -> a?.title ?: "Open an app…" },
+                    currentLabel = actionLabel(current, state.apps),
+                    optionTag = { a -> if (a == null) "action_app" else "action_${a.code}" },
+                    isSelected = { a -> if (a == null) current is GestureAction.LaunchApp else a == current },
+                ) { a -> if (a == null) pickerFor = g else onEvent(LauncherEvent.SetGesture(g, a)) }
+            }
+            val needsA11y = Gesture.entries.any { state.gestures[it].needsAccessibility }
+            if (needsA11y && !accessibilityEnabled) {
+                Text(
+                    "Lock screen and Recent apps need the accessibility service below.",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("a11y_warning"),
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SectionTitle("Privacy")
+            val lockedCount = state.lockedApps.size
+            SettingRow(
+                title = "Locked apps",
+                subtitle = if (lockedCount == 0) "None · fingerprint or screen lock needed to open" else
+                    "$lockedCount locked · " + state.lockedApps.joinToString { it.label },
+                modifier = Modifier.clickable { showLocks = true }.testTag("locked_apps"),
+                icon = Icons.Outlined.Lock,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SectionTitle("Permissions")
+            SettingRow(
+                title = "Default Home app",
+                subtitle = if (isDefaultLauncher) "Arc is your Home app" else "Not set",
+                action = if (isDefaultLauncher) null else ("Set" to { onEvent(LauncherEvent.SetDefaultLauncher) }),
+                modifier = Modifier.testTag("perm_default"),
+                icon = Icons.Outlined.Home,
+            )
+            SettingRow(
+                title = "Gesture accessibility service",
+                subtitle = if (accessibilityEnabled) "On" else "Off · needed for lock screen and recent apps",
+                action = if (accessibilityEnabled) null else ("Turn on" to { onEvent(LauncherEvent.EnableAccessibility) }),
+                modifier = Modifier.testTag("perm_a11y"),
+                icon = Icons.Outlined.Accessibility,
+            )
+            SettingRow(
+                title = "Notification badges",
+                subtitle = if (notificationAccess) "On · counts only, no content is read or kept" else "Off · shows unread counts on icons",
+                action = (if (notificationAccess) "Manage" else "Allow") to { onEvent(LauncherEvent.EnableNotificationAccess) },
+                modifier = Modifier.testTag("perm_badges"),
+                icon = Icons.Outlined.NotificationsActive,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SectionTitle("Advanced")
+            SettingRow(
+                title = "Copy widget log",
+                subtitle = "Copies recent widget messages, to share if a widget won't load",
+                modifier = Modifier.clickable { onEvent(LauncherEvent.CopyWidgetLog) }.testTag("copy_widget_log"),
+                icon = Icons.Outlined.BugReport,
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showLocks) {
+        LockedAppsDialog(state, onEvent, onDismiss = { showLocks = false })
+    }
+
+    pickerFor?.let { g ->
+        ActionPicker(
+            gesture = g,
+            current = state.gestures[g],
+            apps = state.visibleApps,
+            onPick = { onEvent(LauncherEvent.SetGesture(g, it)); pickerFor = null },
+            onDismiss = { pickerFor = null },
+        )
+    }
+}
+
+@Composable
+internal fun SectionTitle(text: String) {
+    Text(
+        text, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+/** Round tinted badge holding a setting's icon. */
+@Composable
+internal fun SettingIcon(icon: ImageVector) {
+    Box(
+        Modifier.padding(end = 16.dp).size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp)) }
+}
+
+/** A setting with several choices: tapping it opens a dropdown with the current one ticked. */
+@Composable
+internal fun <T> ChoiceRow(
+    title: String,
+    icon: ImageVector,
+    tag: String,
+    current: T,
+    options: List<T>,
+    label: (T) -> String,
+    currentLabel: String = label(current),
+    optionTag: (T) -> String = { "${tag}_${(it as? Enum<*>)?.name ?: it.toString()}" },
+    isSelected: (T) -> Boolean = { it == current },
+    onPick: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 20.dp, vertical = 12.dp).testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingIcon(icon)
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text(
+                currentLabel, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp),
+            )
+            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            offset = DpOffset(160.dp, 0.dp), modifier = Modifier.testTag("${tag}_menu"),
+        ) {
+            options.forEach { o ->
+                DropdownMenuItem(
+                    text = { Text(label(o)) },
+                    trailingIcon = { if (isSelected(o)) Icon(Icons.Filled.Check, contentDescription = "Selected") },
+                    onClick = { open = false; onPick(o) },
+                    modifier = Modifier.testTag(optionTag(o)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    action: Pair<String, () -> Unit>? = null,
+    icon: ImageVector? = null,
+) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon?.let { SettingIcon(it) }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+        action?.let { (label, onClick) -> TextButton(onClick = onClick) { Text(label) } }
+    }
+}
+
+@Composable
+private fun ActionPicker(
+    gesture: Gesture,
+    current: GestureAction,
+    apps: List<AppInfo>,
+    onPick: (GestureAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var choosingApp by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (choosingApp) "Choose an app" else gesture.title) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("action_picker")) {
+                if (choosingApp) {
+                    apps.forEach { app ->
+                        TextButton(onClick = { onPick(GestureAction.LaunchApp(app.key)) }, modifier = Modifier.fillMaxWidth().testTag("pickapp_${app.label}")) {
+                            Text(app.label, Modifier.fillMaxWidth())
+                        }
+                    }
+                } else {
+                    GestureAction.fixed.forEach { a ->
+                        TextButton(onClick = { onPick(a) }, modifier = Modifier.fillMaxWidth().testTag("action_${a.code}")) {
+                            Text((if (a == current) "✓ " else "") + a.title, Modifier.fillMaxWidth())
+                        }
+                    }
+                    TextButton(onClick = { choosingApp = true }, modifier = Modifier.fillMaxWidth().testTag("action_app")) {
+                        Text((if (current is GestureAction.LaunchApp) "✓ " else "") + "Open an app…", Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Pick which apps need fingerprint / screen lock to open. Unlocking asks for confirmation first. */
+@Composable
+private fun LockedAppsDialog(state: LauncherState, onEvent: (LauncherEvent) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Locked apps") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("lock_list")) {
+                Text(
+                    "Locked apps ask for your fingerprint, face or screen lock. They stay open for 1 minute or until the screen turns off.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                state.apps.forEach { app ->
+                    val isLocked = state.isLocked(app)
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(value = isLocked, role = Role.Switch) { onEvent(LauncherEvent.SetLocked(app, it)) }
+                            .padding(vertical = 6.dp).testTag("lock_${app.label}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(app.label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        Switch(checked = isLocked, onCheckedChange = null)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("lock_done")) { Text("Done") } },
+    )
+}
+
+@Composable
+internal fun ToggleRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(horizontal = 20.dp, vertical = 10.dp).testTag(tag),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.testTag("${tag}_switch"))
+    }
+}

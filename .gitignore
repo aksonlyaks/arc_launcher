@@ -1,0 +1,18 @@
+# Gradle and build output
+.gradle/
+build/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# Local machine settings and secrets
+local.properties
+*.jks
+*.keystore
+*.p12
+
+# IDE
+.idea/
+*.iml
+.DS_Store
