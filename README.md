@@ -2,6 +2,22 @@
 
 A native Android home-screen launcher modeled on Microsoft Launcher, built with Kotlin and Jetpack Compose.
 
+**Private by design:** no accounts, no ads, no analytics, no tracking. Your apps, usage and notifications never leave the phone. [Details](#privacy)
+
+[Download the latest APK](https://github.com/aksonlyaks/arc_launcher/releases/latest)
+
+<p align="center">
+  <img src="docs/arc_demo.gif" width="280" alt="Arc Launcher demo: home screen, switching icon styles, edge lighting">
+</p>
+
+| Home (themed icons) | Original icons | Black on grey icons |
+|---|---|---|
+| <img src="docs/screenshots/home_themed.jpg" width="240"> | <img src="docs/screenshots/home_original.jpg" width="240"> | <img src="docs/screenshots/home_grey.jpg" width="240"> |
+
+| Widget picker with live samples | Launcher settings | Edge lighting settings |
+|---|---|---|
+| <img src="docs/screenshots/widget_picker.png" width="240"> | <img src="docs/screenshots/settings.png" width="240"> | <img src="docs/screenshots/edge_lighting_settings.png" width="240"> |
+
 ## Features
 
 - **Home screen:** multiple pages, a free-placement grid (5×6 up to 7×10), a dock and folders. Long-press to enter edit mode, then drag icons and widgets, resize widgets, and add or remove pages.
@@ -26,12 +42,25 @@ Requirements: JDK 17 and the Android SDK (compileSdk 35). Arc supports Android 8
 ./gradlew :app:assembleRelease     # APK in app/build/outputs/apk/release/
 ```
 
+## Privacy
+
+A launcher needs powerful permissions, so here is exactly what Arc does with them:
+
+- **No accounts, ads, analytics, trackers or crash reporting.** Arc has no server. Crash logs are kept on the phone and shown to you only.
+- **Everything it reads stays on the phone.** App usage, notification counts, contacts, calendar events and the accessibility events are processed on the device and never uploaded.
+- **The only network requests are for weather.** Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. Nothing else is sent, and no ID that identifies you is attached.
+- **Web search hands off to your browser.** Arc itself sends nothing.
+- **Open source.** You can read every line, or build the APK yourself (see [Build](#build)).
+
 ## Permissions (all optional, asked when needed)
 
-| Permission | Used for |
-|---|---|
-| Accessibility service | Lock screen and Recents gestures; edge lighting (it notes only which app is open) |
-| Notification access | Badge counts and the notification-senders list (counts only, no content) |
-| Usage access | Screen time and most/least used apps |
-| Location | Weather |
-| Calendar, Activity recognition | Calendar and Steps widgets |
+| Permission | Used for | What Arc does **not** do |
+|---|---|---|
+| Accessibility service | Lock screen and Recents gestures; edge lighting | It notes only which app is in front. It doesn't read screen content, text or keystrokes. |
+| Notification access | Badge counts and the notification-senders list | It counts notifications per app. It doesn't read their content and doesn't keep them. |
+| Usage access | Screen time and most/least used apps | The data stays on the phone. |
+| Display over other apps | Edge lighting glow | It draws only the glow, which can't be touched. |
+| Location (approximate) | Weather | Only approximate location, rounded, and only sent to Open-Meteo. |
+| Contacts | Universal search | Used only for search on the phone. |
+| Calendar, Activity recognition | Calendar and Steps widgets | Used only to show the widgets. |
+| Internet | Weather only | See above. |
