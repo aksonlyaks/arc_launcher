@@ -28,7 +28,7 @@ A native Android home-screen launcher modeled on Microsoft Launcher, built with 
   - weather, calendar, battery and storage, screen time, steps, compass, quote, countdown, music, world clock, sticky note.
 
   The widget picker shows live samples.
-- **Edge lighting:** a glow around the screen in the colour of the app you open. It can pulse (adjustable length) or stay on, with per-app colours and exclusions.
+- **Edge lighting:** the screen edge lights up in the colour of the app you open. Effects: glow, breathing, moving light, matrix rain and rainbow, with a live preview. It can pulse (adjustable length) or stay on, with per-app colours and exclusions.
 - **Gestures:** swipe up or down, double tap and pinch, each mapped to actions or apps.
 - **Privacy:** app lock with fingerprint or screen lock, and hidden apps.
 - **Extras:** cover screen and charging screensaver, universal search, and appearance settings: theme, accent, glass tint and opacity.

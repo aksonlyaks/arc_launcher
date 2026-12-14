@@ -15,8 +15,11 @@ import android.view.WindowManager
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.toBitmap
 import com.arc.launcher.data.EdgeColors
+import com.arc.launcher.data.EdgeEffect
+import com.arc.launcher.data.EdgeFx
 import com.arc.launcher.data.EdgeLight
 import com.arc.launcher.data.EdgeMode
+import com.arc.launcher.data.MatrixRain
 
 /** Draws the glow: a soft band along the screen's rounded edge, shading between the colour and a lighter tint. */
 class EdgeGlowView(context: Context) : View(context) {
@@ -28,8 +31,19 @@ class EdgeGlowView(context: Context) : View(context) {
     /** 0–1, applied on top of the fade. */
     var strength: Float = 0.8f
         set(value) { field = value; invalidate() }
+    var effect: EdgeEffect = EdgeEffect.GLOW
+        set(value) { field = value; shader = null; invalidate() }
+    var speed: Int = 50
+    var streaks: Int = 1
+        set(value) { field = value; sweep = null; invalidate() }
+    /** The overlay hides in landscape; the preview in Settings doesn't. */
+    var hideInLandscape = true
+    /** Corner radius to use instead of the screen's (the Settings preview). */
+    var cornerOverridePx: Float? = null
     /** Hidden in landscape, where full-screen video and games run. */
     private var fullScreen = isLandscape(resources.configuration)
+    private val startedAt = android.os.SystemClock.uptimeMillis()
+    private var lastFrameAt = 0L
 
     private fun isLandscape(c: android.content.res.Configuration) = c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
@@ -45,6 +59,7 @@ class EdgeGlowView(context: Context) : View(context) {
     private val dst = RectF()
 
     private fun cornerRadius(): Float {
+        cornerOverridePx?.let { return it }
         if (Build.VERSION.SDK_INT >= 31) {
             rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.let { if (it > 0) return it.toFloat() }
         }
@@ -56,6 +71,8 @@ class EdgeGlowView(context: Context) : View(context) {
      * picture with the current strength, so fading costs next to nothing.
      */
     private fun glowPicture(w: Int, h: Int): android.graphics.Bitmap {
+        // Rainbow is coloured while drawing, so its picture is white.
+        val color = if (effect == EdgeEffect.RAINBOW) Color.WHITE else color
         val key = "$w|$h|$color|$widthDp"
         cache?.let { if (key == cacheKey && shader != null) return it }
         cache?.recycle()
@@ -86,11 +103,111 @@ class EdgeGlowView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (fullScreen || strength <= 0f || width == 0 || height == 0) return
-        val pic = glowPicture(width, height)
-        drawPaint.alpha = (255 * strength).toInt().coerceIn(0, 255)
+        if ((hideInLandscape && fullScreen) || strength <= 0f || width == 0 || height == 0) return
+        val now = android.os.SystemClock.uptimeMillis()
+        val t = (now - startedAt) / 1000f
+        val dt = if (lastFrameAt == 0L) 0f else ((now - lastFrameAt) / 1000f).coerceAtMost(0.1f)
+        lastFrameAt = now
         dst.set(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawBitmap(pic, null, dst, drawPaint)
+        when (effect) {
+            EdgeEffect.GLOW -> glow(canvas, strength)
+            EdgeEffect.BREATHING -> glow(canvas, strength * EdgeFx.breath(t, speed))
+            EdgeEffect.MOVING -> {
+                glow(canvas, strength * 0.15f) // the faint track the light runs along
+                masked(canvas, movingShader(EdgeFx.angle(t, speed)), android.graphics.PorterDuff.Mode.DST_IN)
+            }
+            EdgeEffect.RAINBOW -> masked(canvas, rainbowShader(EdgeFx.angle(t, speed) * 0.5f), android.graphics.PorterDuff.Mode.SRC_IN)
+            EdgeEffect.MATRIX -> {
+                glow(canvas, strength * 0.3f)
+                rain(canvas, dt)
+            }
+        }
+        // Animated effects redraw themselves at up to 30 frames a second. Nothing is drawn while the
+        // screen is off, so this stops by itself then.
+        if (effect.animated) postInvalidateDelayed(33)
+    }
+
+    private fun glow(canvas: Canvas, s: Float) {
+        drawPaint.alpha = (255 * s).toInt().coerceIn(0, 255)
+        canvas.drawBitmap(glowPicture(width, height), null, dst, drawPaint)
+    }
+
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rotation = android.graphics.Matrix()
+
+    /** Draws the glow, then keeps (DST_IN) or recolours (SRC_IN) it with [shader]. */
+    private fun masked(canvas: Canvas, shader: android.graphics.Shader, mode: android.graphics.PorterDuff.Mode) {
+        val layer = canvas.saveLayer(dst, null)
+        glow(canvas, strength)
+        maskPaint.shader = shader
+        maskPaint.xfermode = android.graphics.PorterDuffXfermode(mode)
+        canvas.drawRect(dst, maskPaint)
+        maskPaint.xfermode = null
+        canvas.restoreToCount(layer)
+    }
+
+    private var sweep: SweepGradient? = null
+    private var sweepKey = ""
+
+    /** One or two bright heads with fading tails, turned to [deg]. */
+    private fun movingShader(deg: Float): SweepGradient {
+        val key = "$width|$height|$streaks"
+        val g = sweep.takeIf { key == sweepKey } ?: run {
+            val clear = Color.TRANSPARENT; val on = Color.WHITE
+            val colors = ArrayList<Int>(); val pos = ArrayList<Float>()
+            val seg = 1f / streaks
+            for (k in 0 until streaks) {
+                val b = k * seg
+                colors += listOf(clear, clear, on, on, clear); pos += listOf(b, b + seg * 0.5f, b + seg * 0.93f, b + seg * 0.96f, b + seg * 0.995f)
+            }
+            colors += clear; pos += 1f
+            SweepGradient(width / 2f, height / 2f, colors.toIntArray(), pos.toFloatArray()).also { sweep = it; sweepKey = key }
+        }
+        rotation.setRotate(deg, width / 2f, height / 2f); g.setLocalMatrix(rotation)
+        return g
+    }
+
+    private var rainbow: SweepGradient? = null
+    private var rainbowKey = ""
+
+    private fun rainbowShader(deg: Float): SweepGradient {
+        val key = "$width|$height"
+        val g = rainbow.takeIf { key == rainbowKey } ?: SweepGradient(
+            width / 2f, height / 2f,
+            intArrayOf(0xFFFF3B30.toInt(), 0xFFFF9500.toInt(), 0xFFFFEB3B.toInt(), 0xFF34C759.toInt(), 0xFF00C7FF.toInt(),
+                0xFF5856D6.toInt(), 0xFFFF2D92.toInt(), 0xFFFF3B30.toInt()),
+            null,
+        ).also { rainbow = it; rainbowKey = key }
+        rotation.setRotate(deg, width / 2f, height / 2f); g.setLocalMatrix(rotation)
+        return g
+    }
+
+    private var matrix: MatrixRain? = null
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = android.graphics.Typeface.MONOSPACE }
+
+    /** Falling characters in a strip down each side, in the app's colour with a white-hot head. */
+    private fun rain(canvas: Canvas, dt: Float) {
+        val cell = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
+        val strip = maxOf(widthDp * 5 * density, 34 * density)
+        val perSide = (strip / cell).toInt().coerceIn(2, 4)
+        val rows = (height / cell).toInt().coerceAtLeast(1)
+        val m = matrix?.takeIf { it.lanes == perSide * 2 && it.rows == rows } ?: MatrixRain(perSide * 2, rows).also { matrix = it }
+        m.step(dt, EdgeFx.speedFactor(speed))
+        textPaint.textSize = cell * 0.9f; textPaint.isFakeBoldText = true
+        val hot = ColorUtils.blendARGB(color, Color.WHITE, 0.7f)
+        for (lane in 0 until m.lanes) {
+            val x = if (lane < perSide) lane * cell + cell * 0.15f else width - (lane - perSide + 1) * cell + cell * 0.1f
+            val top = (m.head[lane] - m.trail[lane]).toInt().coerceAtLeast(0)
+            val bottom = m.head[lane].toInt().coerceAtMost(rows - 1)
+            for (row in top..bottom) {
+                val level = m.level(lane, row)
+                if (level <= 0f) continue
+                textPaint.color = if (level > 0.93f) hot else color
+                textPaint.alpha = (255 * strength * level).toInt().coerceIn(0, 255)
+                val ch = EdgeFx.GLYPHS[m.glyph[lane * m.rows + row]].toString()
+                canvas.drawText(ch, x, (row + 1) * cell, textPaint)
+            }
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -124,6 +241,9 @@ class EdgeGlow(private val context: Context) {
         val v = view ?: add() ?: return
         v.color = colorFor(pkg, settings)
         v.widthDp = settings.width
+        v.effect = settings.effect
+        v.speed = settings.speed
+        v.streaks = settings.streaks
         val peak = settings.brightness / 100f
         anim?.cancel()
         anim = if (settings.mode == EdgeMode.PULSE) {

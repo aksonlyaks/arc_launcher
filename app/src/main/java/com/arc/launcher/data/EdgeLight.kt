@@ -6,6 +6,12 @@ import kotlin.math.min
 /** How long the edge glow stays: a short pulse when an app opens, or for as long as the app is in use. */
 enum class EdgeMode(val title: String) { PULSE("Pulse when app opens"), ALWAYS("Always on in app") }
 
+/** What the glow looks like. Everything but [GLOW] is animated. */
+enum class EdgeEffect(val title: String) {
+    GLOW("Glow"), BREATHING("Breathing"), MOVING("Moving light"), MATRIX("Matrix rain"), RAINBOW("Rainbow");
+    val animated get() = this != GLOW
+}
+
 /**
  * Edge lighting settings. [width] in dp, [brightness] in %. [excluded]: packages that never glow.
  * [colors]: per-app colour picked by the user (ARGB), instead of the one taken from the icon.
@@ -19,11 +25,17 @@ data class EdgeLight(
     val colors: Map<String, Int> = emptyMap(),
     /** How long a pulse lasts, in seconds. */
     val pulseSeconds: Int = 5,
+    val effect: EdgeEffect = EdgeEffect.GLOW,
+    /** Animation speed, [MIN_SPEED]–[MAX_SPEED] (50 = normal). */
+    val speed: Int = 50,
+    /** Moving light: how many streaks run round the edge (1 or 2). */
+    val streaks: Int = 1,
 ) {
     fun encode(): Map<String, String> = mapOf(
         "edge_on" to enabled.toString(), "edge_mode" to mode.name, "edge_width" to width.toString(),
         "edge_bright" to brightness.toString(), "edge_excluded" to excluded.sorted().joinToString(";"),
         "edge_pulse" to pulseSeconds.toString(),
+        "edge_effect" to effect.name, "edge_speed" to speed.toString(), "edge_streaks" to streaks.toString(),
         "edge_colors" to colors.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${Integer.toHexString(it.value)}" },
     )
 
@@ -32,7 +44,12 @@ data class EdgeLight(
         const val MAX_WIDTH = 16
         const val MIN_PULSE = 1
         const val MAX_PULSE = 15
-        val KEYS = listOf("edge_on", "edge_mode", "edge_width", "edge_bright", "edge_excluded", "edge_colors", "edge_pulse")
+        const val MIN_SPEED = 10
+        const val MAX_SPEED = 100
+        val KEYS = listOf(
+            "edge_on", "edge_mode", "edge_width", "edge_bright", "edge_excluded", "edge_colors", "edge_pulse",
+            "edge_effect", "edge_speed", "edge_streaks",
+        )
 
         /** Colours offered when choosing an app's colour by hand. */
         val PALETTE = listOf(
@@ -51,6 +68,9 @@ data class EdgeLight(
                 v.toLongOrNull(16)?.let { k to it.toInt() }
             }.toMap(),
             pulseSeconds = raw["edge_pulse"]?.toIntOrNull()?.coerceIn(MIN_PULSE, MAX_PULSE) ?: 5,
+            effect = EdgeEffect.entries.firstOrNull { it.name == raw["edge_effect"] } ?: EdgeEffect.GLOW,
+            speed = raw["edge_speed"]?.toIntOrNull()?.coerceIn(MIN_SPEED, MAX_SPEED) ?: 50,
+            streaks = raw["edge_streaks"]?.toIntOrNull()?.coerceIn(1, 2) ?: 1,
         )
     }
 }
@@ -103,5 +123,58 @@ object EdgeColors {
         val mx = max(r, max(g, b)).coerceAtLeast(1)
         val f = 255f / mx
         return (0xFF shl 24) or ((r * f).toInt().coerceAtMost(255) shl 16) or ((g * f).toInt().coerceAtMost(255) shl 8) or (b * f).toInt().coerceAtMost(255)
+    }
+}
+
+/** The timing maths behind the animated effects. Pure, so it is unit-tested without a phone. */
+object EdgeFx {
+    /** 0.5× at the slowest setting, 1× at 50, 2× at the fastest. */
+    fun speedFactor(speed: Int): Float {
+        val s = speed.coerceIn(EdgeLight.MIN_SPEED, EdgeLight.MAX_SPEED)
+        return if (s <= 50) 0.5f + 0.5f * (s - EdgeLight.MIN_SPEED) / (50f - EdgeLight.MIN_SPEED) else 1f + (s - 50) / 50f
+    }
+
+    /** Breathing brightness, 0.2–1: a smooth out-and-in every 3 s at normal speed, starting bright. */
+    fun breath(seconds: Float, speed: Int): Float {
+        val period = 3f / speedFactor(speed)
+        val phase = (seconds % period) / period
+        return 0.2f + 0.8f * (1f + kotlin.math.cos(phase * 2f * Math.PI.toFloat())) / 2f
+    }
+
+    /** Moving light / rainbow: rotation in degrees; one lap every 2.5 s at normal speed. */
+    fun angle(seconds: Float, speed: Int): Float = (seconds * 360f / 2.5f * speedFactor(speed)) % 360f
+
+    /** Characters used for the matrix rain. */
+    const val GLYPHS = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789"
+}
+
+/**
+ * Matrix rain in [lanes] columns of [rows] cells: each lane has one falling drop (its head row, trail length
+ * and speed in rows per second). Drops start anywhere on the screen (so the rain shows at once) and start again above the top once off the bottom.
+ */
+class MatrixRain(val lanes: Int, val rows: Int, seed: Long = 7L) {
+    private val rnd = java.util.Random(seed)
+    val head = FloatArray(lanes) { rnd.nextInt(rows.coerceAtLeast(1)).toFloat() }
+    val trail = IntArray(lanes) { 10 + rnd.nextInt(15) }
+    val rate = FloatArray(lanes) { 8f + rnd.nextFloat() * 10f }
+    /** Glyph shown in each cell; some flicker to a new one each step. */
+    val glyph = IntArray(lanes * rows.coerceAtLeast(1)) { rnd.nextInt(EdgeFx.GLYPHS.length) }
+
+    fun step(dtSeconds: Float, speedFactor: Float) {
+        for (i in 0 until lanes) {
+            head[i] += rate[i] * speedFactor * dtSeconds
+            if (head[i] - trail[i] > rows) {
+                head[i] = -rnd.nextInt(rows.coerceAtLeast(1) / 2 + 1).toFloat()
+                trail[i] = 10 + rnd.nextInt(15); rate[i] = 8f + rnd.nextFloat() * 10f
+            }
+        }
+        repeat((glyph.size / 20).coerceAtLeast(1)) { glyph[rnd.nextInt(glyph.size)] = rnd.nextInt(EdgeFx.GLYPHS.length) }
+    }
+
+    /** Brightness of a cell: 1 at the head, fading to 0 at the end of the trail; 0 outside the drop. */
+    fun level(lane: Int, row: Int): Float {
+        val d = head[lane] - row
+        if (d < 0f || d > trail[lane]) return 0f
+        return 1f - d / trail[lane]
     }
 }

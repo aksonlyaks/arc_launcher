@@ -18,6 +18,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BorderOuter
 import androidx.compose.material.icons.outlined.Brightness6
+import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.LineWeight
 import androidx.compose.material.icons.outlined.Timer
@@ -46,8 +49,10 @@ import com.arc.launcher.LauncherEvent
 import com.arc.launcher.LauncherState
 import com.arc.launcher.data.AppInfo
 import com.arc.launcher.data.EdgeColors
+import com.arc.launcher.data.EdgeEffect
 import com.arc.launcher.data.EdgeLight
 import com.arc.launcher.data.EdgeMode
+import com.arc.launcher.system.EdgeGlowView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,7 +75,26 @@ internal fun EdgeLightSection(state: LauncherState, accessibilityEnabled: Boolea
     }
     if (!edge.enabled) return
 
+    EdgePreview(edge)
+    ChoiceRow("Effect", Icons.Outlined.Animation, "edge_effect", edge.effect, EdgeEffect.entries, { it.title }) { set(edge.copy(effect = it)) }
+    if (edge.effect == EdgeEffect.MOVING) {
+        ChoiceRow("Streaks", Icons.Outlined.Timeline, "edge_streaks", edge.streaks, listOf(1, 2), { if (it == 1) "One" else "Two" }) {
+            set(edge.copy(streaks = it))
+        }
+    }
+    if (edge.effect.animated) {
+        EdgeSlider("Speed", speedLabel(edge.speed), Icons.Outlined.Speed, "edge_speed", edge.speed, EdgeLight.MIN_SPEED..EdgeLight.MAX_SPEED, step = 10) {
+            set(edge.copy(speed = it))
+        }
+    }
     ChoiceRow("Glow", Icons.Outlined.AutoAwesome, "edge_mode", edge.mode, EdgeMode.entries, { it.title }) { set(edge.copy(mode = it)) }
+    if (edge.effect.animated && edge.mode == EdgeMode.ALWAYS) {
+        Text(
+            "Animated effects that stay on use a little more battery.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+            modifier = Modifier.padding(start = 72.dp, end = 20.dp, bottom = 4.dp).testTag("edge_battery_note"),
+        )
+    }
     if (edge.mode == EdgeMode.PULSE) {
         EdgeSlider("Pulse length", "${edge.pulseSeconds} s", Icons.Outlined.Timer, "edge_pulse", edge.pulseSeconds, EdgeLight.MIN_PULSE..EdgeLight.MAX_PULSE) {
             set(edge.copy(pulseSeconds = it))
@@ -98,6 +122,40 @@ internal fun EdgeLightSection(state: LauncherState, accessibilityEnabled: Boolea
         }
     }
     if (showApps) EdgeAppsDialog(state.apps, edge, ::set) { showApps = false }
+}
+
+internal fun speedLabel(speed: Int) = when {
+    speed < 40 -> "Slow"
+    speed <= 60 -> "Normal"
+    else -> "Fast"
+}
+
+/** A small phone outline showing the chosen effect live, in the accent colour. */
+@Composable
+private fun EdgePreview(edge: EdgeLight) {
+    val accent = MaterialTheme.colorScheme.primary
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 120.dp, height = 220.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .background(Color(0xFF101010)).border(1.dp, MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                .testTag("edge_preview"),
+        ) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx -> EdgeGlowView(ctx).apply { hideInLandscape = false } },
+                update = { v ->
+                    v.cornerOverridePx = with(density) { 22.dp.toPx() }
+                    v.color = android.graphics.Color.argb(255, (accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt())
+                    v.widthDp = edge.width
+                    v.effect = edge.effect
+                    v.speed = edge.speed
+                    v.streaks = edge.streaks
+                    v.strength = edge.brightness / 100f
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
 }
 
 @Composable
