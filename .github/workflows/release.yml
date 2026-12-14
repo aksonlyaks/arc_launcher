@@ -1,0 +1,66 @@
+name: Release
+
+# Publishes a GitHub release whenever the app's version changes on main.
+# The APK is not built here: it is taken from the `release-assets` branch
+# (ArcLauncher-v<version>.apk), so every release keeps the same signing key
+# and installs as an update over the last one.
+# Release notes come from release-notes/v<version>.md when that file exists.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/build.gradle.kts
+      - release-notes/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        run: |
+          ver=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+          echo "Version $ver"
+
+      - name: Skip if already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Release ${{ steps.v.outputs.tag }} already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Get the APK from release-assets
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          apk="ArcLauncher-${{ steps.v.outputs.tag }}.apk"
+          git fetch --depth=1 origin release-assets
+          git show "origin/release-assets:$apk" > "$apk" || {
+            echo "::error::$apk is not on the release-assets branch. Upload it there first, then re-run this workflow."
+            exit 1
+          }
+          test -s "$apk"
+          ls -la "$apk"
+
+      - name: Publish release
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.v.outputs.tag }}"
+          notes="release-notes/$tag.md"
+          [ -f "$notes" ] || { echo "Arc Launcher $tag" > /tmp/notes.md; notes=/tmp/notes.md; }
+          gh release create "$tag" "ArcLauncher-$tag.apk" \
+            --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes" --latest
