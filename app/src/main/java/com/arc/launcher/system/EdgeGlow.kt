@@ -217,10 +217,10 @@ class EdgeGlowView(context: Context) : View(context) {
 }
 
 /**
- * Shows the glow over other apps, from the accessibility service (an accessibility overlay needs no
- * "display over other apps" permission and never takes touches).
+ * Shows the glow over other apps, as a "display over other apps" window that never takes touches. (It used
+ * to be an accessibility overlay; payment apps refuse to run while an accessibility service is on.)
  */
-class EdgeGlow(private val context: Context) {
+class EdgeGlow(private val context: Context, private val windowType: Int = OverlayHost.WINDOW_TYPE) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private var view: EdgeGlowView? = null
     private var anim: ValueAnimator? = null
@@ -289,13 +289,15 @@ class EdgeGlow(private val context: Context) {
         val v = EdgeGlowView(context).apply { strength = 0f }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            windowType,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+            // Android 12+ blocks taps that pass through another app's window unless it is see-through enough.
+            if (windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) alpha = OverlayHost.PASS_THROUGH_ALPHA
         }
         wm.addView(v, lp)
         view = v

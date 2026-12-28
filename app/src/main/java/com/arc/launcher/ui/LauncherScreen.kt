@@ -1,5 +1,9 @@
 package com.arc.launcher.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.CornerRadius
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -27,6 +32,8 @@ import com.arc.launcher.data.UsageInfo
 import com.arc.launcher.data.Gesture
 import com.arc.launcher.data.IconSize
 import com.arc.launcher.data.DrawerSort
+import com.arc.launcher.data.DrawerSection
+import com.arc.launcher.data.DrawerSections
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -81,6 +88,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -395,6 +405,9 @@ fun LauncherScreen(
             com.arc.launcher.data.BuiltInWidget.COUNTDOWN -> CountdownDialog(
                 state.notes[id], onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
             )
+            com.arc.launcher.data.BuiltInWidget.CITY_WEATHER -> CityWeatherDialog(
+                state.notes[id], onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
+            )
             com.arc.launcher.data.BuiltInWidget.WORLD_CLOCK -> WorldClockDialog(
                 state.notes[id], onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
             )
@@ -468,6 +481,7 @@ private fun HomeContent(
     widgetContent: WidgetContent,
 ) {
     val editing = state.editMode
+    val swipeGuard = LocalSwipeGuard.current
     BackHandler(enabled = editing) { onEvent(LauncherEvent.ExitEditMode) }
     val homeSwipe = LocalHomeDrag.current
     Box(Modifier.fillMaxSize()) {
@@ -476,6 +490,7 @@ private fun HomeContent(
             .fillMaxSize()
             .systemBarsPadding()
             .homeGestures(
+                guard = swipeGuard,
                 onLongPress = { if (!editing) onEvent(LauncherEvent.EnterEditMode) },
                 onVertical = { v -> homeSwipe.verticalSwipe = v && !editing },
             ) { g ->
@@ -530,7 +545,17 @@ private fun HomeContent(
         }
 
         val dockDrag = LocalHomeDrag.current
-        if (state.dockApps.isNotEmpty()) {
+        val smart = rememberSmartDock(state, editing)
+        val dockApps = smart.apps ?: state.dockApps
+        smart.rule?.let { r ->
+            Text(
+                "${r.context.emoji} ${r.context.title} · tap for usual dock",
+                color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp))
+                    .clickable { smart.dismiss() }.padding(horizontal = 10.dp, vertical = 3.dp).testTag("smart_dock_label"),
+            )
+        }
+        if (dockApps.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = Color.White.copy(alpha = 0.16f),
@@ -538,7 +563,7 @@ private fun HomeContent(
                     .onGloballyPositioned { dockDrag.dockBounds = it.boundsInRoot() }.testTag("dock"),
             ) {
                 Row(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    state.dockApps.forEach { app ->
+                    dockApps.forEach { app ->
                         Box(Modifier.weight(1f).wiggle(editing), contentAlignment = Alignment.TopCenter) {
                             AppIcon(
                                 app = app,
@@ -1214,17 +1239,29 @@ private fun AppDrawer(state: LauncherState, icons: IconProvider, menus: MenuBuil
                 loud.takeIf { it.isNotEmpty() }?.let { Triple("MOST NOTIFICATIONS · THIS WEEK", "list_notified", it) to { a: AppInfo ->
                     "${state.notifyWeek[a.packageName] ?: 0} alerts" } },
             )
-            val letters: List<Pair<Char, Int>> = if (searching || state.prefs.sort != DrawerSort.NAME) emptyList() else {
+            // Headed sections that follow the sort: letters for A–Z, time or use bands for the others.
+            val sections = if (searching) emptyList() else
+                DrawerSections.of(state.prefs.sort, state.visibleApps, state.launches, state.systemUsage, state.usageAccess, now)
+            val letters: List<Pair<String, Int>> = if (searching) emptyList() else {
                 var index = (if (details && !state.usageAccess) 1 else 0) + (if (state.recentApps.isNotEmpty()) 1 else 0) + lists.size
-                state.sections.mapNotNull { (letter, apps) -> letter?.let { it to index }.also { index += apps.size } }
+                sections.map { sec -> (sec.short to index).also { index += 1 + sec.apps.size } }
             }
             val scrubber = letters.size > 1
-            val iconSize = when (state.prefs.iconSize) { IconSize.SMALL -> 46.dp; IconSize.MEDIUM -> 50.dp; IconSize.LARGE -> 58.dp }
-            Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalIconSize provides iconSize) {
+            val chosenIcon = when (state.prefs.iconSize) { IconSize.SMALL -> 46.dp; IconSize.MEDIUM -> 50.dp; IconSize.LARGE -> 58.dp }
+            val fixedCols = state.prefs.columns.takeIf { it > 0 && !details && !listView }
+            val azLeft = state.prefs.azLeft
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            // With a fixed count, icons shrink to fit their cell (6 per row on a narrow phone is tight).
+            val cell = fixedCols?.let { (maxWidth - 12.dp - if (scrubber) 26.dp else 12.dp) / it }
+            val iconSize = cell?.let { minOf(chosenIcon, it - 16.dp).coerceAtLeast(30.dp) } ?: chosenIcon
+            val label = LocalLabelStyle.current
+            CompositionLocalProvider(
+                LocalIconSize provides iconSize,
+                LocalLabelStyle provides if ((fixedCols ?: 0) >= 5) label.copy(fontSize = if (fixedCols == 6) 10.sp else 11.sp) else label,
+            ) {
             LazyVerticalGrid(
                 state = gridState,
-                columns = if (details || listView) GridCells.Fixed(1) else GridCells.Adaptive(
+                columns = if (details || listView) GridCells.Fixed(1) else if (fixedCols != null) GridCells.Fixed(fixedCols) else GridCells.Adaptive(
                     when (state.prefs.iconSize) {
                         IconSize.SMALL -> 82.dp
                         IconSize.MEDIUM -> 88.dp
@@ -1237,7 +1274,7 @@ private fun AppDrawer(state: LauncherState, icons: IconProvider, menus: MenuBuil
                     .fillMaxSize()
                     .nestedScroll(pullToClose)
                     .pullDownToClose(gridState, closeThreshold) { latestOnEvent(LauncherEvent.CloseDrawer) }
-                    .padding(start = 12.dp, end = if (scrubber) 26.dp else 12.dp)
+                    .padding(start = if (scrubber && azLeft) 26.dp else 12.dp, end = if (scrubber && !azLeft) 26.dp else 12.dp)
                     .testTag(if (details) "drawer_details" else if (listView) "drawer_list" else "drawer_grid"),
             ) {
                 if (details && !searching && !state.usageAccess) {
@@ -1315,13 +1352,18 @@ private fun AppDrawer(state: LauncherState, icons: IconProvider, menus: MenuBuil
                 if (searching) state.calcResult?.let { value ->
                     item(key = "calc", span = { GridItemSpan(maxLineSpan) }) { CalcCard(state.query, value) }
                 }
-                val groups: List<Pair<Char?, List<AppInfo>>> = when {
-                    searching -> listOf(null to results)
-                    state.prefs.sort == DrawerSort.NAME -> state.sections
-                    else -> listOf(null to state.sortedApps)
-                }
-                // One continuous grid (no short rows per letter); the A–Z rail jumps to a letter.
-                groups.forEach { (letter, apps) ->
+                val groups: List<Pair<DrawerSection?, List<AppInfo>>> =
+                    if (searching) listOf(null to results) else sections.map { it to it.apps }
+                // A full-width header starts each section; the side bar jumps to one.
+                groups.forEach { (sec, apps) ->
+                    val letter = sec?.key
+                    if (sec != null) item(key = "h_${sec.key}", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                        Text(
+                            sec.title, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 2.dp).testTag("header_${sec.key}"),
+                        )
+                    }
                     itemsIndexed(apps, key = { _, a -> "a_${a.key}" }, contentType = { _, _ -> "app" }) { i, app ->
                         val share = tints[app.packageName] ?: 0f
                         val tintMod = when {
@@ -1356,7 +1398,7 @@ private fun AppDrawer(state: LauncherState, icons: IconProvider, menus: MenuBuil
                 if (searching) searchExtras(state, onEvent)
             }
             }
-            if (scrubber) AzScrubber(letters, gridState, Modifier.align(Alignment.CenterEnd))
+            if (scrubber) AzScrubber(letters, gridState, azLeft, Modifier.align(if (azLeft) Alignment.CenterStart else Alignment.CenterEnd))
             }
         }
     }
@@ -1368,26 +1410,56 @@ private fun AppDrawer(state: LauncherState, icons: IconProvider, menus: MenuBuil
 }
 
 
-/** A–Z rail on the drawer's right edge: tap or slide to jump to a letter; a bubble shows the letter under the finger. */
+/**
+ * A–Z rail on the drawer's edge (left or right). Tap or slide to jump to a letter. The letters near the finger
+ * swell and lean away from the edge in a wave that follows it; while the list scrolls, a gentler wave rides on
+ * the letter of the section in view.
+ */
 @Composable
-private fun AzScrubber(letters: List<Pair<Char, Int>>, grid: androidx.compose.foundation.lazy.grid.LazyGridState, modifier: Modifier) {
+private fun AzScrubber(
+    letters: List<Pair<String, Int>>,
+    grid: androidx.compose.foundation.lazy.grid.LazyGridState,
+    left: Boolean,
+    modifier: Modifier,
+) {
     val scope = rememberCoroutineScope()
-    var active by remember { mutableStateOf<Char?>(null) }
+    var active by remember { mutableStateOf<String?>(null) }
+    var fingerY by remember { mutableStateOf<Float?>(null) }
     var railHeight by remember { mutableStateOf(1) }
     val latest by rememberUpdatedState(letters)
     // Where each letter sits on the rail, so the one under the finger is picked exactly.
-    val centers = remember { mutableMapOf<Char, Float>() }
-    fun pick(y: Float) {
+    val centers = remember { mutableStateMapOf<String, Float>() }
+    fun centerOf(c: String): Float {
         val l = latest
-        val hit = l.minByOrNull { (c, _) -> abs((centers[c] ?: (l.indexOfFirst { it.first == c } + 0.5f) * railHeight / l.size) - y) } ?: return
+        return centers[c] ?: ((l.indexOfFirst { it.first == c } + 0.5f) * railHeight / l.size.coerceAtLeast(1))
+    }
+    fun pick(y: Float) {
+        fingerY = y
+        val hit = latest.minByOrNull { (c, _) -> abs(centerOf(c) - y) } ?: return
         if (active != hit.first) {
             active = hit.first
             scope.launch { grid.scrollToItem(hit.second) }
         }
     }
+    // The section in view while scrolling.
+    val first by remember { derivedStateOf { grid.firstVisibleItemIndex } }
+    val current = letters.lastOrNull { it.second <= first }?.first ?: letters.firstOrNull()?.first
+    val touching = fingerY != null
+    val amplitude by animateFloatAsState(
+        when { touching -> 1f; grid.isScrollInProgress -> 0.45f; else -> 0f },
+        animationSpec = tween(if (touching) 120 else 380), label = "az_wave",
+    )
+    val target = fingerY ?: current?.let { centerOf(it) } ?: 0f
+    val waveY by animateFloatAsState(target, animationSpec = if (touching) snap() else tween(220), label = "az_wave_y")
+    val density = LocalDensity.current
+    val spread = with(density) { 46.dp.toPx() }
+    val lean = with(density) { 34.dp.toPx() } * if (left) 1f else -1f
+    val highlight = active ?: current.takeIf { grid.isScrollInProgress }
+    val side = if (left) Alignment.CenterStart else Alignment.CenterEnd
+
     Box(modifier.fillMaxHeight().padding(vertical = 24.dp)) {
         Column(
-            Modifier.align(Alignment.CenterEnd).width(26.dp).heightIn(max = (letters.size * 26).dp).fillMaxHeight()
+            Modifier.align(side).width(26.dp).heightIn(max = (letters.size * 26).dp).fillMaxHeight()
                 .onSizeChanged { railHeight = it.height.coerceAtLeast(1) }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -1402,6 +1474,7 @@ private fun AzScrubber(letters: List<Pair<Char, Int>>, grid: androidx.compose.fo
                             pick(c.position.y)
                         }
                         active = null
+                        fingerY = null
                     }
                 }
                 .testTag("az_scrubber"),
@@ -1410,22 +1483,32 @@ private fun AzScrubber(letters: List<Pair<Char, Int>>, grid: androidx.compose.fo
             // Each letter gets an equal share of the rail, so all of A–Z fit on any screen.
             letters.forEach { (letter, _) ->
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().onPlaced { centers[letter] = it.positionInParent().y + it.size.height / 2f }.testTag("az_$letter"),
+                    Modifier.weight(1f).fillMaxWidth().onPlaced { centers[letter] = it.positionInParent().y + it.size.height / 2f }
+                        .graphicsLayer {
+                            val d = ((centers[letter] ?: 0f) - waveY) / spread
+                            val f = amplitude * kotlin.math.exp(-d * d)
+                            translationX = lean * f
+                            scaleX = 1f + 0.9f * f
+                            scaleY = 1f + 0.9f * f
+                        }
+                        .testTag("az_$letter"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        letter.toString(), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
-                        color = if (letter == active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        letter, fontSize = if (letter.length > 1) 8.sp else 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium,
+                        color = if (letter == highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
                 }
             }
         }
         active?.let { letter ->
+            // The bubble rides beside the finger, clear of the swollen letters.
+            val y = with(density) { ((fingerY ?: 0f) - railHeight / 2f).toDp() }
             Box(
-                Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).size(64.dp)
+                Modifier.align(side).offset(y = y).padding(start = if (left) 84.dp else 0.dp, end = if (left) 0.dp else 84.dp).size(64.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape).testTag("az_bubble"),
                 contentAlignment = Alignment.Center,
-            ) { Text(letter.toString(), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary) }
+            ) { Text(letter, fontSize = if (letter.length > 2) 20.sp else if (letter.length > 1) 24.sp else 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary) }
         }
     }
 }
@@ -1521,6 +1604,11 @@ private fun builtInIcon(opt: WidgetOption) = when (com.arc.launcher.data.BuiltIn
     com.arc.launcher.data.BuiltInWidget.COUNTDOWN -> Icons.Outlined.HourglassTop
     com.arc.launcher.data.BuiltInWidget.MUSIC -> Icons.Outlined.MusicNote
     com.arc.launcher.data.BuiltInWidget.WORLD_CLOCK -> Icons.Outlined.Public
+    com.arc.launcher.data.BuiltInWidget.SPEED -> Icons.Outlined.Speed
+    com.arc.launcher.data.BuiltInWidget.CITY_WEATHER -> Icons.Outlined.WbSunny
+    com.arc.launcher.data.BuiltInWidget.CLIPBOARD -> Icons.Outlined.ContentPaste
+    com.arc.launcher.data.BuiltInWidget.CODES -> Icons.Outlined.LocalShipping
+    com.arc.launcher.data.BuiltInWidget.EQUALIZER -> Icons.Outlined.GraphicEq
     null -> null
     else -> Icons.Outlined.Schedule
 }

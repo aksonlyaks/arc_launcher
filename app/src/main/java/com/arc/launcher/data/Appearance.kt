@@ -44,6 +44,8 @@ data class Appearance(
     val cover: Boolean = false,
     val clockFace: ClockFace = ClockFace.DIAL,
     val weather: Boolean = false,
+    /** Fixed weather place ("name|zone|lat|lon|area"); blank = the phone's location. */
+    val weatherPlace: String = "",
     /** Glass look of Arc's own widgets: tint colour and how solid it is (0–90 %). */
     val glassTint: GlassTint = GlassTint.SMOKE,
     val glassOpacity: Int = 35,
@@ -51,18 +53,33 @@ data class Appearance(
     val iconStyle: IconStyle = IconStyle.ORIGINAL,
     /** Glow around the screen edge in the colour of the app that's open. */
     val edge: EdgeLight = EdgeLight(),
+    /** Dynamic notch round the front camera. */
+    val notch: NotchSettings = NotchSettings(),
+    /** Payment apps: extra ones to hide glow and notch over, and detected ones to show them over after all. */
+    val hideAdded: Set<String> = emptySet(),
+    val hideRemoved: Set<String> = emptySet(),
+    /** Standby: bedside clock while charging and locked; red and dim at night. */
+    val standby: Boolean = false,
+    val standbyRed: Boolean = true,
+    val standbyCfg: StandbyConfig = StandbyConfig(),
+    /** Smart dock: different dock apps for work, car, headphones and night charging. */
+    val smartDock: SmartDockConfig = SmartDockConfig(),
 ) {
     fun encode(): Map<String, String> = mapOf(
         "theme" to theme.name, "accent" to accent.name, "icon_size" to iconSize.name, "labels" to showHomeLabels.toString(),
         "badges" to badgeStyle.name, "shape" to iconShape.name,
         "grid" to gridSize.name, "clock" to homeClock.toString(),
         "cover" to cover.toString(), "face" to clockFace.name, "weather" to weather.toString(),
-        "glass_tint" to glassTint.name, "glass_opacity" to glassOpacity.toString(),
+        "weather_place" to weatherPlace, "glass_tint" to glassTint.name, "glass_opacity" to glassOpacity.toString(),
         "icon_style" to iconStyle.name,
-    ) + edge.encode()
+    ) + edge.encode() + notch.encode() + mapOf(
+        "overlay_hide_add" to hideAdded.sorted().joinToString(","),
+        "overlay_hide_remove" to hideRemoved.sorted().joinToString(","),
+        "standby" to standby.toString(), "standby_red" to standbyRed.toString(), "standby_cfg" to standbyCfg.encode(), "smart_dock" to smartDock.encode(),
+    )
 
     companion object {
-        val KEYS = listOf("theme", "accent", "icon_size", "labels", "badges", "shape", "grid", "clock", "cover", "face", "weather", "glass_tint", "glass_opacity", "icon_style") + EdgeLight.KEYS
+        val KEYS = listOf("theme", "accent", "icon_size", "labels", "badges", "shape", "grid", "clock", "cover", "face", "weather", "weather_place", "glass_tint", "glass_opacity", "icon_style") + EdgeLight.KEYS + NotchSettings.KEYS + listOf("overlay_hide_add", "overlay_hide_remove", "standby", "standby_red", "standby_cfg", "smart_dock")
 
         fun decode(raw: Map<String, String?>) = Appearance(
             theme = enumOr(raw["theme"], ThemeMode.SYSTEM),
@@ -76,16 +93,27 @@ data class Appearance(
             cover = raw["cover"]?.toBooleanStrictOrNull() ?: false,
             clockFace = enumOr(raw["face"], ClockFace.DIAL),
             weather = raw["weather"]?.toBooleanStrictOrNull() ?: false,
+            weatherPlace = raw["weather_place"].orEmpty(),
             glassTint = enumOr(raw["glass_tint"], GlassTint.SMOKE),
             glassOpacity = raw["glass_opacity"]?.toIntOrNull()?.coerceIn(0, 90) ?: 35,
             iconStyle = enumOr(raw["icon_style"], IconStyle.ORIGINAL),
             edge = EdgeLight.decode(raw),
+            notch = NotchSettings.decode(raw),
+            hideAdded = raw["overlay_hide_add"].orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+            hideRemoved = raw["overlay_hide_remove"].orEmpty().split(',').filter { it.isNotBlank() }.toSet(),
+            standby = raw["standby"]?.toBooleanStrictOrNull() ?: false,
+            standbyRed = raw["standby_red"]?.toBooleanStrictOrNull() ?: true,
+            standbyCfg = StandbyConfig.decode(raw["standby_cfg"]),
+            smartDock = SmartDockConfig.decode(raw["smart_dock"]),
         )
 
         private inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
             enumValues<E>().firstOrNull { it.name == name } ?: fallback
     }
 }
+
+/** The fixed weather place, or null for the phone's location. */
+val Appearance.weatherCity: WorldClock.City? get() = weatherPlace.takeIf { '|' in it }?.let { WorldClock.decode(it).firstOrNull()?.takeIf { c -> c.hasPlace } }
 
 /** Next value, wrapping around — used by the tap-to-cycle settings rows. */
 inline fun <reified E : Enum<E>> E.next(): E = enumValues<E>().let { it[(ordinal + 1) % it.size] }

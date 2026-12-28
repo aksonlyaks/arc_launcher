@@ -1,5 +1,11 @@
 package com.arc.launcher.ui
 
+import com.arc.launcher.data.weatherCity
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -111,7 +117,8 @@ private fun FlipWeatherWidget(now: Long, appearance: Appearance, onEvent: (Launc
     Box(modifier.glass(LocalGlass.current).clickable(onClick = tap).padding(10.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val showWeather = maxHeight > 150.dp
-            val cardH = if (showWeather) maxHeight * 0.46f else maxHeight
+            // The flip cards take whatever the weather lines and the forecast strip don't need, so no gap is left.
+            val cardH = if (showWeather) (maxHeight - 150.dp).coerceIn(maxHeight * 0.4f, maxHeight * 0.62f) else maxHeight
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().height(cardH), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FlipCard(p.hours, Modifier.weight(1f).fillMaxSize(), "flip_hours")
@@ -120,11 +127,22 @@ private fun FlipWeatherWidget(now: Long, appearance: Appearance, onEvent: (Launc
                 if (!showWeather) return@Column
                 Spacer(Modifier.height(6.dp))
                 val w = weather
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                var placeSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                if (placeSheet) WeatherPlaceDialog(appearance, onEvent) { placeSheet = false }
+                // The weather half sets the weather place; the clock half opens the Clock app.
+                Row(Modifier.fillMaxWidth().clickable { placeSheet = true }.testTag("flip_weather"), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
+                        val place = w?.place ?: appearance.weatherCity?.name
+                        if (place != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Text(
+                                place, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("flip_place"),
+                            )
+                        }
                         Text(
                             w?.description?.replaceFirstChar { it.uppercase() } ?: if (appearance.weather) "Getting weather…" else "Weather off",
-                            color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                            color = if (place != null) Soft else Color.White, fontSize = if (place != null) 12.sp else 13.sp, maxLines = 1, softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("flip_condition"),
                         )
                         Text(p.dateLine.lowercase().split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }, color = Soft, fontSize = 11.sp, maxLines = 1)
@@ -134,21 +152,30 @@ private fun FlipWeatherWidget(now: Long, appearance: Appearance, onEvent: (Launc
                         Spacer(Modifier.width(4.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${w.tempC}°", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.testTag("flip_temp"))
-                            w.daily.firstOrNull()?.let { Text("${it.maxC}° / ${it.minC}°", color = Soft, fontSize = 10.sp) }
+                            w.daily.firstOrNull()?.let {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("flip_hilo")) {
+                                    Icon(Icons.Filled.ArrowUpward, "High", tint = Color(0xFFFFB74D), modifier = Modifier.size(11.dp))
+                                    Text("${it.maxC}°", color = Color.White, fontSize = 11.sp, modifier = Modifier.testTag("flip_max"))
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Filled.ArrowDownward, "Low", tint = Color(0xFF81D4FA), modifier = Modifier.size(11.dp))
+                                    Text("${it.minC}°", color = Soft, fontSize = 11.sp, modifier = Modifier.testTag("flip_min"))
+                                }
+                            }
                         }
                     }
                 }
                 if (w != null && w.daily.size > 1) {
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(6.dp).weight(1f))
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.18f)).padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         w.daily.drop(1).take(5).forEachIndexed { i, d ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.testTag("flip_day_$i")) {
-                                Text(LocalDate.ofEpochDay(d.epochDay).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2).uppercase(), color = Soft, fontSize = 9.sp)
-                                Text(Weather.symbol(d.code), fontSize = 13.sp)
-                                Text("${d.maxC}°", color = Color.White, fontSize = 10.sp)
+                                Text(LocalDate.ofEpochDay(d.epochDay).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2).uppercase(), color = Soft, fontSize = 10.sp)
+                                Text(Weather.symbol(d.code), fontSize = 16.sp)
+                                Text("${d.maxC}°", color = Color.White, fontSize = 12.sp, modifier = Modifier.testTag("flip_day_max_$i"))
+                                Text("${d.minC}°", color = Soft, fontSize = 11.sp, modifier = Modifier.testTag("flip_day_min_$i"))
                             }
                         }
                     }

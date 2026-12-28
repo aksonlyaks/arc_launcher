@@ -12,8 +12,8 @@ android {
         applicationId = "com.arc.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.24"
+        versionCode = 47
+        versionName = "0.44"
     }
 
     buildTypes {

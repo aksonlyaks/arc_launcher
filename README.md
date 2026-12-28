@@ -31,7 +31,13 @@ A native Android home-screen launcher modeled on Microsoft Launcher, built with 
 - **Edge lighting:** the screen edge lights up in the colour of the app you open. Effects: glow, breathing, moving light, matrix rain and rainbow, with a live preview. It can pulse (adjustable length) or stay on, with per-app colours and exclusions.
 - **Gestures:** swipe up or down, double tap and pinch, each mapped to actions or apps.
 - **Privacy:** app lock with fingerprint or screen lock, and hidden apps.
-- **Extras:** cover screen and charging screensaver, universal search, and appearance settings: theme, accent, glass tint and opacity.
+- **Dynamic notch:** a pill round the front camera for calls, music, timers, charging, alerts, live internet speed and one-time codes. Hidden over payment apps and during StandBy.
+- **StandBy:** an iPhone-style bedside screen while charging and locked. Swipe between widgets (clocks, month, up next, weather, alarm, music), clock styles (Bold, Purple, Ocean, Analog, World map, World) and a photo slideshow. Full-screen Now Playing, a maps split view while navigating, and dim red at night.
+- **Smart dock:** different dock apps for work hours, the car, headphones and night charging.
+- **Call blocker:** numbers, series, countries, hidden numbers and calls your operator labels as spam, with notifications, Unblock, and a backup that reads the Phone app's spam label.
+- **Equaliser:** iPhone-like and other presets, 10 bands, bass, spatial, loudness, Late Night and balance, set per speaker, headphones and Bluetooth device.
+- **More widgets:** internet speed and network details (band, tower, signal, band-switch history), weather for several cities, clipboard history, and codes & deliveries.
+- **Extras:** cover screen, universal search, and appearance settings: theme, accent, glass tint and opacity.
 
 ## Build
 
@@ -47,8 +53,8 @@ Requirements: JDK 17 and the Android SDK (compileSdk 35). Arc supports Android 8
 A launcher needs powerful permissions, so here is exactly what Arc does with them:
 
 - **No accounts, ads, analytics, trackers or crash reporting.** Arc has no server. Crash logs are kept on the phone and shown to you only.
-- **Everything it reads stays on the phone.** App usage, notification counts, contacts, calendar events and the accessibility events are processed on the device and never uploaded.
-- **The only network requests are for weather.** Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. Nothing else is sent, and no ID that identifies you is attached.
+- **Everything it reads stays on the phone.** App usage, notifications, contacts, calendar events, the call log, clipboard and the accessibility events are processed on the device and never uploaded. One-time codes are kept in memory only.
+- **Network requests: weather and the speed test.** The speed test downloads and uploads test data to Cloudflare (speed.cloudflare.com) only when you start it or open the network details. Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. Nothing else is sent, and no ID that identifies you is attached.
 - **Web search hands off to your browser.** Arc itself sends nothing.
 - **Open source.** You can read every line, or build the APK yourself (see [Build](#build)).
 
@@ -57,10 +63,12 @@ A launcher needs powerful permissions, so here is exactly what Arc does with the
 | Permission | Used for | What Arc does **not** do |
 |---|---|---|
 | Accessibility service | Lock screen and Recents gestures; edge lighting | It notes only which app is in front. It doesn't read screen content, text or keystrokes. |
-| Notification access | Badge counts and the notification-senders list | It counts notifications per app. It doesn't read their content and doesn't keep them. |
+| Notification access | Badges, the notch, codes & deliveries, StandBy navigation, the call blocker's spam-label backup | It reads notifications on the phone to show them. It keeps only counts, delivery status and item names; codes are never saved. |
+| Call screening role, Call log | Call blocker and recent-call suggestions | Calls are judged on the phone; nothing is sent. |
+| Precise location | Band and tower details in the network widget | Used only on the phone. |
 | Usage access | Screen time and most/least used apps | The data stays on the phone. |
-| Display over other apps | Edge lighting glow | It draws only the glow, which can't be touched. |
+| Display over other apps | Edge lighting, the notch, opening StandBy | It draws only these and StandBy. |
 | Location (approximate) | Weather | Only approximate location, rounded, and only sent to Open-Meteo. |
 | Contacts | Universal search | Used only for search on the phone. |
 | Calendar, Activity recognition | Calendar and Steps widgets | Used only to show the widgets. |
-| Internet | Weather only | See above. |
+| Internet | Weather and the speed test | See above. |

@@ -1,5 +1,6 @@
 package com.arc.launcher
 
+import org.robolectric.annotation.Config
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsOff
@@ -53,6 +54,8 @@ class AppLockScreenTest {
         assertEquals(LauncherEvent.SetLocked(apps[0], false), events.last())
     }
 
+    // Section headers push Maps below a 470dp-tall test screen.
+    @Config(qualifiers = "w411dp-h891dp")
     @Test fun drawerMenuOffersLock() {
         val vm = show()
         rule.onNodeWithTag("open_drawer").performClick()

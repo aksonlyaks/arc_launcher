@@ -127,6 +127,6 @@ class GestureScreenTest {
         val vm = show(a11y = true)
         vm.onEvent(LauncherEvent.OpenSettings)
         rule.onNodeWithTag("a11y_warning").assertDoesNotExist()
-        rule.onNodeWithText("On").assertExists()
+        rule.onNodeWithText("On · some payment and bank apps refuse to open while this is on").assertExists()
     }
 }

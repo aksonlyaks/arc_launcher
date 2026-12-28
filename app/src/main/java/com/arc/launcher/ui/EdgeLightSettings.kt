@@ -58,22 +58,25 @@ import kotlinx.coroutines.withContext
 
 /** Settings for the glow around the screen edge in the colour of the app that's open. */
 @Composable
-internal fun EdgeLightSection(state: LauncherState, accessibilityEnabled: Boolean, onEvent: (LauncherEvent) -> Unit) {
+internal fun EdgeLightSection(state: LauncherState, accessibilityEnabled: Boolean, onEvent: (LauncherEvent) -> Unit, notificationAccess: Boolean = false) {
     val look = state.appearance
     val edge = look.edge
     fun set(e: EdgeLight) = onEvent(LauncherEvent.SetAppearance(look.copy(edge = e)))
     var showApps by remember { mutableStateOf(false) }
 
     SectionTitle("Edge lighting")
+    val needs = overlayNeeds(state, notificationAccess, accessibilityEnabled, frontApp = true)
     ToggleRow(
         "Edge lighting",
-        if (accessibilityEnabled) "Screen edge glows in the colour of the app you open" else "Needs the accessibility service (asked when turned on)",
+        if (needs.isEmpty()) "Screen edge glows in the colour of the app you open"
+        else "Needs ${needs.joinToString(" and ") { it.name }} (asked when turned on)",
         Icons.Outlined.BorderOuter, edge.enabled, "edge_on",
     ) { on ->
         set(edge.copy(enabled = on))
-        if (on && !accessibilityEnabled) onEvent(LauncherEvent.EnableAccessibility)
+        if (on) needs.firstOrNull()?.let { onEvent(it.ask) }
     }
     if (!edge.enabled) return
+    NeedsRow(needs, "edge_needs", onEvent)
 
     EdgePreview(edge)
     ChoiceRow("Effect", Icons.Outlined.Animation, "edge_effect", edge.effect, EdgeEffect.entries, { it.title }) { set(edge.copy(effect = it)) }
@@ -159,7 +162,7 @@ private fun EdgePreview(edge: EdgeLight) {
 }
 
 @Composable
-private fun EdgeSlider(
+internal fun EdgeSlider(
     title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tag: String,
     current: Int, range: IntRange, step: Int = 1, onDone: (Int) -> Unit,
 ) {

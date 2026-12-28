@@ -120,7 +120,10 @@ class V022Test {
         rule.onNodeWithTag("edge_on").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(vm.state.value.appearance.edge.enabled)
-        assertTrue(events.any { it == LauncherEvent.EnableAccessibility })
+        // Needs no accessibility service any more: notification access comes first.
+        assertTrue(events.any { it == LauncherEvent.EnableNotificationAccess })
+        assertTrue(events.none { it == LauncherEvent.EnableAccessibility })
+        rule.onNodeWithTag("edge_needs").performScrollTo()
         rule.onNodeWithTag("edge_mode").performScrollTo()
         rule.onNodeWithTag("edge_pulse_label").performScrollTo().assertTextEquals("Pulse length · 5 s")
         rule.onNodeWithTag("edge_apps").performScrollTo().performClick()

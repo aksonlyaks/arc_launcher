@@ -6,6 +6,7 @@ import androidx.compose.material3.InputChip
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -406,8 +407,25 @@ internal fun CountdownDialog(raw: String?, onSave: (String) -> Unit, onDismiss: 
 
 /** Pick up to three places: search any city or town worldwide, or tap a popular one. */
 @Composable
-internal fun WorldClockDialog(raw: String?, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var chosen by remember { mutableStateOf(WorldClock.decode(raw)) }
+internal fun WorldClockDialog(raw: String?, onSave: (String) -> Unit, onDismiss: () -> Unit) =
+    CityPickerDialog(WorldClock.decode(raw), WorldClock.MAX, "Places (up to ${WorldClock.MAX})", onSave = { onSave(WorldClock.encode(it)) }, onDismiss = onDismiss)
+
+/**
+ * Search any city or town, or tap a popular one. With [max] 1 a tap picks that place and saves at once.
+ * [header] sits above the search (the weather sheet puts "Use my location" there).
+ */
+@Composable
+internal fun CityPickerDialog(
+    initial: List<WorldClock.City>,
+    max: Int,
+    title: String,
+    tag: String = "worldclock_dialog",
+    saveTag: String = "worldclock_save",
+    header: @Composable () -> Unit = {},
+    onSave: (List<WorldClock.City>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var chosen by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
     val device = LocalDeviceInfo.current
     // null = not searched / offline; waits a moment after typing stops.
@@ -419,24 +437,27 @@ internal fun WorldClockDialog(raw: String?, onSave: (String) -> Unit, onDismiss:
     }
     val local = WorldClock.localMatches(query)
     val found = (local + online.orEmpty()).fold(emptyList<WorldClock.City>()) { acc, c -> if (acc.any { WorldClock.same(it, c) }) acc else acc + c }
-    val full = chosen.size >= WorldClock.MAX
+    val single = max == 1
+    val full = !single && chosen.size >= max
     fun toggle(c: WorldClock.City) {
+        if (single) { onSave(listOf(c)); return }
         val on = chosen.any { WorldClock.same(it, c) }
         chosen = if (on) chosen.filterNot { WorldClock.same(it, c) } else if (!full) chosen + c else chosen
     }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.testTag("worldclock_dialog")) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.testTag(tag)) {
             Column(Modifier.padding(20.dp)) {
-                Text("Places (up to ${WorldClock.MAX})", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(title, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(10.dp))
+                header()
                 // Chosen places, tap ✕ to drop one.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!single) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     chosen.forEach { c ->
                         InputChip(
                             selected = true, onClick = { toggle(c) },
                             label = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingIcon = { Icon(Icons.Filled.Close, "Remove ${c.name}", Modifier.size(16.dp)) },
-                            modifier = Modifier.weight(1f, fill = false).testTag("chosen_${c.name}"),
+                            modifier = Modifier.testTag("chosen_${c.name}"),
                         )
                     }
                 }
@@ -469,7 +490,7 @@ internal fun WorldClockDialog(raw: String?, onSave: (String) -> Unit, onDismiss:
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onSave(WorldClock.encode(chosen)) }, enabled = chosen.isNotEmpty(), modifier = Modifier.testTag("worldclock_save")) { Text("Save") }
+                    if (!single) TextButton(onClick = { onSave(chosen) }, enabled = chosen.isNotEmpty(), modifier = Modifier.testTag(saveTag)) { Text("Save") }
                 }
             }
         }

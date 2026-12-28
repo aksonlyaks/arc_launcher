@@ -10,6 +10,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
 import com.arc.launcher.data.Gesture
 import kotlin.math.abs
 
@@ -42,12 +45,38 @@ fun classifyPinch(startSpan: Float, endSpan: Float): Gesture? =
  * Detects home-screen gestures on empty space: vertical swipes, double tap, pinch-in and long press.
  * Icons consume their own touches, so taps and holds on icons never count here.
  */
+/**
+ * Areas (in window coordinates) where a widget scrolls its own content, so home swipes there are left alone and a
+ * scroll at the end of a list doesn't open the drawer or the notification shade.
+ */
+class SwipeGuard {
+    private val zones = java.util.concurrent.ConcurrentHashMap<Any, androidx.compose.ui.geometry.Rect>()
+    fun set(key: Any, r: androidx.compose.ui.geometry.Rect) { zones[key] = r }
+    fun remove(key: Any) { zones.remove(key) }
+    fun blocks(p: Offset) = zones.values.any { it.contains(p) }
+}
+
+val LocalSwipeGuard = androidx.compose.runtime.staticCompositionLocalOf { SwipeGuard() }
+
+/** Marks this scrolling area so home swipes starting on it are ignored. */
+@androidx.compose.runtime.Composable
+fun Modifier.keepsOwnScroll(): Modifier {
+    val guard = LocalSwipeGuard.current
+    val key = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.DisposableEffect(guard) { onDispose { guard.remove(key) } }
+    return this.onGloballyPositioned { guard.set(key, it.boundsInWindow()) }
+}
+
 fun Modifier.homeGestures(
+    guard: SwipeGuard? = null,
     onLongPress: (Offset) -> Unit = {},
     /** True once a touch is clearly a vertical swipe (so the page swiper stays out of it), false when it ends. */
     onVertical: (Boolean) -> Unit = {},
     onGesture: (Gesture) -> Unit,
-): Modifier = this
+): Modifier {
+    var origin = Offset.Zero
+    return this
+    .onGloballyPositioned { origin = it.positionInWindow() }
     .pointerInput(Unit) {
         // Swipes up and down are read here, before any child sees the touch, and never consumed. So they work
         // over widgets (a hosted Android widget takes every touch it gets), icons and the dock alike.
@@ -55,6 +84,7 @@ fun Modifier.homeGestures(
         val flingSpeed = FLING_DP_PER_S.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (guard?.blocks(origin + down.position) == true) return@awaitEachGesture
             val slop = viewConfiguration.touchSlop
             val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
             var vertical = false
@@ -142,3 +172,4 @@ fun Modifier.homeGestures(
             if (maxPointers >= 2) classifyPinch(startSpan, endSpan)?.let(onGesture)
         }
     }
+}

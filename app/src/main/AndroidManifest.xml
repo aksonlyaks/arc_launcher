@@ -5,10 +5,16 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Weather on the clock faces (Open-Meteo), for the rough location only. Off until the user turns it on. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Lets the cover screen open reliably when the phone wakes; the user grants it in settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -30,6 +36,9 @@
         <!-- Android 11+: without this, apps' widgets are hidden from the launcher. -->
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
         </intent>
     </queries>
 
@@ -68,6 +77,24 @@
             android:theme="@style/Theme.ArcLauncher"
             tools:targetApi="27" />
 
+        <activity
+            android:name=".cover.StandbyActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.arc.launcher.standby"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.ArcLauncher"
+            tools:targetApi="27" />
+
+        <receiver android:name=".system.EqEngine$SessionReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION" />
+                <action android:name="android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".cover.ArcDreamService"
             android:exported="true"
@@ -101,5 +128,15 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-    </application>
+            <service
+            android:name=".system.ArcCallScreener"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".system.UnblockReceiver" android:exported="false" />
+
+</application>
 </manifest>

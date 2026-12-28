@@ -7,73 +7,24 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 
 /**
- * Opt-in service: runs global actions (lock screen, recents, notifications) and, for edge lighting, notes
- * which app came to the front (its package name only). It reads no screen content.
+ * Optional service for the gestures that need it: lock screen, recents and the notification shade. While on,
+ * it also tells edge lighting which app came to the front a little sooner (its package name only). It reads
+ * no screen content. Edge lighting and the notch work without it, since many payment apps refuse to run
+ * while any accessibility service from outside the Play Store is on.
  */
 class ArcAccessibilityService : AccessibilityService() {
-    private var glow: EdgeGlow? = null
-    private var edge = com.arc.launcher.data.EdgeLight()
-    private var front: String? = null
-    private val prefs by lazy { getSharedPreferences("home_layout", MODE_PRIVATE) }
-    private val launchable = HashMap<String, Boolean>()
-    /** The Home app in use (and Arc). Only the default one: Settings also offers a fallback Home screen. */
-    private val homes: Set<String>
-        get() = setOfNotNull(
-            packageManager.resolveActivity(
-                android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
-                android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
-            )?.activityInfo?.packageName,
-            packageName,
-        )
-    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key.startsWith("look_edge")) {
-            readEdge()
-            if (!edge.enabled) glow?.hide()
-        }
-    }
+    private val sorter by lazy { FrontApp.Sorter(this) }
 
-    private fun readEdge() {
-        edge = com.arc.launcher.data.EdgeLight.decode(
-            com.arc.launcher.data.EdgeLight.KEYS.associateWith { prefs.getString("look_$it", null) },
-        )
-    }
-
-    override fun onServiceConnected() {
-        instance = this
-        glow = EdgeGlow(this)
-        readEdge()
-        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-    }
-    override fun onUnbind(intent: android.content.Intent?): Boolean { cleanup(); return super.onUnbind(intent) }
-    override fun onDestroy() { cleanup(); super.onDestroy() }
-
-    private fun cleanup() {
-        instance = null
-        runCatching { prefs.unregisterOnSharedPreferenceChangeListener(prefsListener) }
-        glow?.hide()
-    }
+    override fun onServiceConnected() { instance = this }
+    override fun onUnbind(intent: android.content.Intent?): Boolean { instance = null; return super.onUnbind(intent) }
+    override fun onDestroy() { instance = null; super.onDestroy() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        val next = when {
-            // Home screen: no glow. Only when Home's own screen comes up: its menus, dialogs and the window
-            // closing behind a just-opened app also send events, and must not switch the glow off.
-            pkg in homes -> if (isActivity(pkg, event.className)) null else return
-            isApp(pkg) -> pkg
-            else -> return // keyboard, notification shade, system dialogs: keep things as they are
-        }
-        if (next == front) return
-        front = next
-        if (edge.enabled) glow?.onApp(next, edge)
+        val next = sorter.sort(pkg, event.className) ?: return
+        FrontApp.set(next.ifEmpty { null }, fromService = true)
     }
-
-    private fun isActivity(pkg: String, cls: CharSequence?): Boolean = cls != null && runCatching {
-        packageManager.getActivityInfo(ComponentName(pkg, cls.toString()), 0); true
-    }.getOrDefault(false)
-
-    /** Apps with a launcher icon count; system overlays and keyboards don't. */
-    private fun isApp(pkg: String) = launchable.getOrPut(pkg) { packageManager.getLaunchIntentForPackage(pkg) != null }
 
     override fun onInterrupt() = Unit
 

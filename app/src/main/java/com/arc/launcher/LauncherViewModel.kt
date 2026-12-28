@@ -220,6 +220,8 @@ sealed interface LauncherEvent {
     // Drawer
     data class SetDrawerSort(val sort: DrawerSort) : LauncherEvent
     data class SetDrawerIconSize(val size: IconSize) : LauncherEvent
+    data class SetDrawerColumns(val columns: Int) : LauncherEvent
+    data class SetAzLeft(val left: Boolean) : LauncherEvent
     /** The drawer's usage lists and tint switches (the hidden set is kept). */
     data class SetUsageLists(val mostUsed: Boolean, val leastUsed: Boolean, val notified: Boolean, val tint: Boolean) : LauncherEvent
     data object ToggleDetails : LauncherEvent
@@ -234,12 +236,19 @@ sealed interface LauncherEvent {
     data object RequestCalendarAccess : LauncherEvent
     /** Activity-side: step-count permission and music controls. */
     data object RequestActivityAccess : LauncherEvent
+    /** Precise location for band and tower details; opens location settings when location is off. */
+    data object RequestNetDetailsAccess : LauncherEvent
     data class Media(val command: com.arc.launcher.data.MediaCommand) : LauncherEvent
     /** Activity-side: permissions and screens for the cover / screensaver / weather. */
     data object RequestOverlayPermission : LauncherEvent
     data object RequestLocation : LauncherEvent
     data object OpenScreensaverSettings : LauncherEvent
     data object PreviewCover : LauncherEvent
+    /** Activity-side: open an app by package (delivery cards), and preview standby. */
+    data class OpenPackage(val pkg: String) : LauncherEvent
+    data object PreviewStandby : LauncherEvent
+    /** Activity-side: pick the folder Standby's photo view shows. */
+    data object PickStandbyPhotos : LauncherEvent
     /** An app dragged out of the drawer was dropped on Home [page] at cell ([x], [y]); x < 0 = any free spot. */
     data class PlaceOnHome(val app: AppInfo, val page: Int, val x: Int, val y: Int) : LauncherEvent
     /** Handled by the Activity: copies recent widget-related log lines to the clipboard. */
@@ -319,6 +328,8 @@ class LauncherViewModel(
             LauncherEvent.RefreshUsage -> refreshUsage()
             is LauncherEvent.SetDrawerSort -> { editPrefs { it.copy(sort = event.sort) }; refreshUsage() }
             is LauncherEvent.SetDrawerIconSize -> editPrefs { it.copy(iconSize = event.size) }
+            is LauncherEvent.SetDrawerColumns -> editPrefs { it.copy(columns = event.columns) }
+            is LauncherEvent.SetAzLeft -> editPrefs { it.copy(azLeft = event.left) }
             is LauncherEvent.SetUsageLists -> {
                 editPrefs { it.copy(showMostUsed = event.mostUsed, showLeastUsed = event.leastUsed, showNotified = event.notified, usageTint = event.tint) }
                 refreshUsage()

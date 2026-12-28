@@ -34,13 +34,18 @@ enum class BuiltInWidget(
     STACKED_TIME(16, "Stacked time", 3, 3, 2, 2),
     TWO_TONE(17, "Two-tone time", 3, 3, 2, 2),
     TIME_CARD(18, "Time card", 3, 3, 2, 1),
-    STACKED_DATE(19, "Stacked date", 3, 3, 2, 2);
+    STACKED_DATE(19, "Stacked date", 3, 3, 2, 2),
+    SPEED(20, "Internet speed", 2, 2, 2, 1),
+    CITY_WEATHER(21, "Weather – cities", 4, 2, 2, 2),
+    CLIPBOARD(22, "Clipboard", 4, 2, 2, 2),
+    CODES(23, "Codes & deliveries", 4, 2, 2, 1),
+    EQUALIZER(24, "Equaliser", 4, 1, 2, 1);
 
     /** The clock styles: a tap opens the Clock app. */
     val isClock get() = this in setOf(CLOCK, DIAL_CLOCK, BIG_CLOCK, FLIP_WEATHER, STACKED_TIME, TWO_TONE, TIME_CARD, STACKED_DATE)
 
     /** Widgets with settings the user fills in (kept per widget id). */
-    val configurable get() = this == NOTE || this == COUNTDOWN || this == WORLD_CLOCK
+    val configurable get() = this == NOTE || this == COUNTDOWN || this == WORLD_CLOCK || this == CITY_WEATHER
 
     val provider get() = "$PREFIX${name.lowercase()}"
 
@@ -69,7 +74,7 @@ enum class BuiltInWidget(
 data class BatteryInfo(val percent: Int, val charging: Boolean)
 data class StorageInfo(val freeBytes: Long, val totalBytes: Long)
 data class DayForecast(val epochDay: Long, val code: Int, val maxC: Int, val minC: Int)
-data class WeatherInfo(val tempC: Int, val code: Int, val daily: List<DayForecast> = emptyList()) {
+data class WeatherInfo(val tempC: Int, val code: Int, val daily: List<DayForecast> = emptyList(), val place: String? = null) {
     val description get() = Weather.describe(code)
 }
 
@@ -99,9 +104,31 @@ interface DeviceInfo {
     fun media(): kotlinx.coroutines.flow.Flow<MediaInfo?>? = null
     fun hasMediaAccess(): Boolean = false
     fun mediaCommand(command: MediaCommand) {}
+    /** Bytes received and sent since boot, or null when the phone doesn't count them. */
+    fun traffic(): Traffic? = null
+    fun netType(): NetType = NetType.OFFLINE
+    /** Measures ping, download and upload against a speed-test server; null when it couldn't run (offline). */
+    suspend fun speedTest(progress: (SpeedTestStage) -> Unit): SpeedTestResult? = null
+    /** Band, tower, signal and Wi-Fi link details; null when unavailable. */
+    suspend fun netDetails(): NetDetails? = null
+    /** Ping and jitter from a few tiny requests; null when offline. */
+    suspend fun linkProbe(): LinkQuality? = null
+    /** Band switch history, newest first; recording happens when details are read. */
+    fun bandRecorder(): BandRecorder? = null
+
+    /** What the smart dock reacts to (time, connected audio devices, charging). */
+    fun dockSignals(): DockSignals? = null
 }
 
-data class MediaInfo(val title: String, val artist: String, val playing: Boolean, val packageName: String)
+data class MediaInfo(
+    val title: String, val artist: String, val playing: Boolean, val packageName: String,
+    val art: android.graphics.Bitmap? = null,
+    /** Track length and position (ms); [positionAt] is when [position] was read (wall clock). 0 = unknown. */
+    val duration: Long = 0, val position: Long = 0, val positionAt: Long = 0,
+) {
+    /** Position now, moving on while playing. */
+    fun positionNow(now: Long) = if (duration <= 0) 0L else (position + if (playing && positionAt > 0) now - positionAt else 0L).coerceIn(0, duration)
+}
 enum class MediaCommand { PLAY_PAUSE, NEXT, PREVIOUS, OPEN }
 
 object Weather {
@@ -150,7 +177,7 @@ object Weather {
     fun url(lat: Double, lon: Double) = String.format(
         java.util.Locale.ROOT,
         "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto",
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=7&timezone=auto",
         lat, lon,
     )
 

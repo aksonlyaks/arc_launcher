@@ -1,5 +1,6 @@
 package com.arc.launcher
 
+import org.robolectric.annotation.Config
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -113,6 +114,8 @@ class DrawerExtrasScreenTest {
         assertTrue(vm.state.value.layout.folders.isEmpty())
     }
 
+    // Section headers push Maps below a 470dp-tall test screen.
+    @Config(qualifiers = "w411dp-h891dp")
     @Test fun drawerMenuOmitsPinAndFolderForAppInsideFolder() {
         val vm = show(HomeLayout(home = listOf(fakeApp("Maps").key)))
         vm.onEvent(LauncherEvent.AddToFolder(fakeApp("Maps"), null))

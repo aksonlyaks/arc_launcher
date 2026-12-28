@@ -96,3 +96,83 @@ object UsageInfo {
         return listOf(first, second)
     }
 }
+
+/** One headed group in the drawer: [title] over the apps, [short] on the side bar. */
+data class DrawerSection(val key: String, val title: String, val short: String, val apps: List<AppInfo>)
+
+/** Splits the drawer into headed sections that match the sort: letters, or time and use bands. Pure. */
+object DrawerSections {
+    private const val DAY = 86_400_000L
+    /** A week's screen time that counts as "daily" use: about 5 minutes a day. */
+    const val DAILY_WEEK_MS = 35 * 60_000L
+    /** Opens from Arc that count as "daily" when there's no usage access. */
+    const val DAILY_OPENS = 7
+
+    fun of(
+        sort: DrawerSort,
+        apps: List<AppInfo>,
+        launches: Map<String, LaunchStat>,
+        system: Map<String, SystemUsage>,
+        usageAccess: Boolean,
+        now: Long,
+        zone: java.util.TimeZone = java.util.TimeZone.getDefault(),
+    ): List<DrawerSection> {
+        if (sort == DrawerSort.NAME) return AppFilter.group(apps).map { (c, list) -> DrawerSection("$c", "$c", "$c", list) }
+        val sorted = UsageInfo.sort(apps, sort, launches, system)
+        val bands: List<Pair<String, String>>
+        val band: (AppInfo) -> Int
+        when (sort) {
+            DrawerSort.INSTALLED -> {
+                bands = listOf("This week" to "Wk", "This month" to "Mo", "This year" to "Yr", "Older" to "Old")
+                band = { a -> age(system[a.packageName]?.installed ?: 0L, now, never = 3) }
+            }
+            DrawerSort.RECENT -> {
+                bands = listOf("Today" to "Td", "This week" to "Wk", "This month" to "Mo", "Older" to "Old", "Never used" to "–")
+                val midnight = startOfDay(now, zone)
+                band = { a ->
+                    val t = UsageInfo.lastUsed(a.key, a.packageName, launches, system)
+                    when {
+                        t <= 0L -> 4
+                        t >= midnight -> 0
+                        now - t < 7 * DAY -> 1
+                        now - t < 30 * DAY -> 2
+                        else -> 3
+                    }
+                }
+            }
+            else -> {
+                bands = listOf("Daily" to "D", "Weekly" to "W", "Rarely" to "R")
+                band = { a ->
+                    val opens = launches[a.key]?.count ?: 0
+                    val week = system[a.packageName]?.weekMs ?: 0L
+                    when {
+                        (usageAccess && week >= DAILY_WEEK_MS) || opens >= DAILY_OPENS -> 0
+                        week > 0L || opens > 0 -> 1
+                        else -> 2
+                    }
+                }
+            }
+        }
+        // Stable: within a band the sort's own order stays.
+        val byBand = sorted.groupBy(band)
+        return bands.indices.mapNotNull { i ->
+            byBand[i]?.takeIf { it.isNotEmpty() }?.let { DrawerSection(bands[i].first.lowercase().replace(' ', '_'), bands[i].first, bands[i].second, it) }
+        }
+    }
+
+    /** 0 this week, 1 this month, 2 this year, 3 older; [never] when the time is unknown. */
+    private fun age(t: Long, now: Long, never: Int): Int = when {
+        t <= 0L -> never
+        now - t < 7 * DAY -> 0
+        now - t < 30 * DAY -> 1
+        now - t < 365 * DAY -> 2
+        else -> 3
+    }
+
+    private fun startOfDay(now: Long, zone: java.util.TimeZone): Long = java.util.Calendar.getInstance(zone).run {
+        timeInMillis = now
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        timeInMillis
+    }
+}

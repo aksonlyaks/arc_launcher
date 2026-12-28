@@ -140,12 +140,20 @@ class MainActivity : FragmentActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             lockSession.lockAll()
             // Ready the cover for when the phone wakes.
-            if (vm.state.value.appearance.cover) runCatching { startActivity(com.arc.launcher.cover.CoverActivity.intent(this@MainActivity)) }
+            // While charging with Standby on, standby takes the cover's place.
+            val look = vm.state.value.appearance
+            val standby = look.standby && com.arc.launcher.system.DockSignalsReader.charging(this@MainActivity)
+            if (look.cover && !standby) runCatching { startActivity(com.arc.launcher.cover.CoverActivity.intent(this@MainActivity)) }
         }
     }
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, "Weather needs approximate location", Toast.LENGTH_SHORT).show()
+    }
+
+    private val netPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[android.Manifest.permission.ACCESS_FINE_LOCATION] != true) Toast.makeText(this, "Band and tower need precise location", Toast.LENGTH_SHORT).show()
+        else if (!com.arc.launcher.system.NetDetailsReader.locationOn(this)) safeStart(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private val packageReceiver = object : BroadcastReceiver() {
@@ -155,11 +163,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** Standby photos: a folder the user picks; Arc keeps read access to it. */
+    private val photoFolder = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val look = vm.state.value.appearance
+        vm.onEvent(LauncherEvent.SetAppearance(look.copy(standbyCfg = look.standbyCfg.copy(photos = true, photoFolder = uri.toString()))))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(applicationContext)
         CrashLog.showIfAny(this)
         com.arc.launcher.system.ArcNotificationListener.publishTally(applicationContext)
+        com.arc.launcher.system.ClipCapture.init(applicationContext)
+        com.arc.launcher.system.SmartCardsFeed.init(applicationContext)
+        runCatching { com.arc.launcher.system.EqEngine.start(applicationContext) }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -334,6 +353,12 @@ class MainActivity : FragmentActivity() {
         if (resultCode == RESULT_OK) placeWidget(p) else cancelWidget(p.id)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android only lets the app in front read the clipboard, so Arc saves what was copied each time Home comes back.
+        if (hasFocus) com.arc.launcher.system.ClipCapture.capture(this)
+    }
+
     override fun onResume() {
         super.onResume()
         if (vm.state.value.loaded) vm.onEvent(LauncherEvent.RefreshUsage)
@@ -403,6 +428,9 @@ class MainActivity : FragmentActivity() {
                 calendarPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
             }
             is LauncherEvent.Media -> deviceInfo.mediaCommand(event.command)
+            LauncherEvent.RequestNetDetailsAccess ->
+                if (com.arc.launcher.system.NetDetailsReader.hasLocation(this)) safeStart(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else netPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
             LauncherEvent.RequestLocation -> locationPermission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
             LauncherEvent.RequestOverlayPermission -> safeStart(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -413,6 +441,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
             LauncherEvent.PreviewCover -> safeStart(com.arc.launcher.cover.CoverActivity.intent(this))
+            LauncherEvent.PickStandbyPhotos -> runCatching { photoFolder.launch(null) }
+            LauncherEvent.PreviewStandby -> safeStart(com.arc.launcher.cover.StandbyActivity.intent(this, preview = true))
+            is LauncherEvent.OpenPackage -> packageManager.getLaunchIntentForPackage(event.pkg)?.let { safeStart(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             is LauncherEvent.RemovePage -> {
                 vm.state.value.widgets.filter { it.placed && it.page == event.page }.forEach { w ->
                     if (w.id >= 0) runCatching { widgetHost.deleteAppWidgetId(w.id) }
@@ -434,10 +465,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** The Clock app: the standard alarms screen, then known clock apps (Realme/Oppo, Google, Samsung…), then any app called "Clock". */
+    private fun clockIntents(): List<Intent> {
+        val known = listOf(
+            "com.coloros.alarmclock", "com.oplus.alarmclock", "com.google.android.deskclock", "com.android.deskclock",
+            "com.sec.android.app.clockpackage", "com.miui.clock", "com.oneplus.deskclock", "com.huawei.deskclock", "com.vivo.alarmclock",
+        )
+        val byLabel = vm.state.value.apps.filter { it.label.equals("Clock", true) || it.label.equals("Clock & alarm", true) }
+            .mapNotNull { packageManager.getLaunchIntentForPackage(it.packageName) }
+        val showAlarms = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+        return listOfNotNull(showAlarms.takeIf { it.resolveActivity(packageManager) != null }) +
+            known.mapNotNull { packageManager.getLaunchIntentForPackage(it) } + byLabel
+    }
+
     /** Built-in widget taps: open the matching system screen, trying fallbacks in order. */
     private fun openWidgetTarget(tap: LauncherEvent.WidgetTap) {
         val tries: List<Intent> = when {
-            tap.kind.isClock -> listOf(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+            tap.kind.isClock -> clockIntents()
             else -> when (tap.kind) {
             com.arc.launcher.data.BuiltInWidget.CALENDAR -> listOfNotNull(
                 tap.eventId?.let {
@@ -454,7 +498,7 @@ class MainActivity : FragmentActivity() {
                 packageManager.getLaunchIntentForPackage("com.google.android.apps.wellbeing"),
                 Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
             )
-            com.arc.launcher.data.BuiltInWidget.WORLD_CLOCK -> listOf(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+            com.arc.launcher.data.BuiltInWidget.WORLD_CLOCK -> clockIntents()
             com.arc.launcher.data.BuiltInWidget.STEPS -> listOfNotNull(packageManager.getLaunchIntentForPackage("com.google.android.apps.fitness"))
             com.arc.launcher.data.BuiltInWidget.WEATHER -> listOf(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=weather")),

@@ -186,7 +186,13 @@ data class DrawerPrefs(
     val showNotified: Boolean = true,
     /** Shade apps by how much they're used. */
     val usageTint: Boolean = true,
-)
+    /** Icons per row in the drawer grid; 0 = fit by icon size. */
+    val columns: Int = 0,
+    /** The A–Z bar sits on the left edge (else the right). */
+    val azLeft: Boolean = true,
+) {
+    companion object { val COLUMN_CHOICES = listOf(0, 3, 4, 5, 6) }
+}
 
 /** How the drawer shows apps. */
 enum class DrawerView(val title: String) { GRID("Grid"), LIST("List"), DETAILS("Details") }
@@ -251,6 +257,8 @@ class SharedPrefsLayoutStore(context: Context) : LayoutStore {
         showLeastUsed = prefs.getBoolean("list_least", true),
         showNotified = prefs.getBoolean("list_notified", true),
         usageTint = prefs.getBoolean("usage_tint", true),
+        columns = prefs.getInt("drawer_columns", 0).takeIf { it in DrawerPrefs.COLUMN_CHOICES } ?: 0,
+        azLeft = prefs.getBoolean("az_left", true),
     )
 
     override fun savePrefs(prefs: DrawerPrefs) {
@@ -264,6 +272,8 @@ class SharedPrefsLayoutStore(context: Context) : LayoutStore {
             .putBoolean("list_least", prefs.showLeastUsed)
             .putBoolean("list_notified", prefs.showNotified)
             .putBoolean("usage_tint", prefs.usageTint)
+            .putInt("drawer_columns", prefs.columns)
+            .putBoolean("az_left", prefs.azLeft)
             .apply()
     }
 

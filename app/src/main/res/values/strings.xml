@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Arc Launcher</string>
     <string name="a11y_label">Arc Launcher gestures</string>
-    <string name="a11y_description">Lets Arc Launcher lock the screen and open recent apps or notifications when you use a home-screen gesture, and shows edge lighting in the colour of the app you open (it notes only which app is open). Arc does not read or collect anything on your screen.</string>
+    <string name="a11y_description">Optional. Lets Arc Launcher lock the screen and open recent apps or notifications when you use a home-screen gesture. While on, it also tells edge lighting which app opened (only its name). Arc does not read or collect anything on your screen. Note: some payment and bank apps refuse to open while this is on; edge lighting and the dynamic notch work without it.</string>
     <string name="badges_label">Arc Launcher badges</string>
     <string name="dream_label">Arc clock</string>
 </resources>

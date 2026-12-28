@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.arc.launcher.data.SharedPrefsLayoutStore
 import com.arc.launcher.data.Weather
 import com.arc.launcher.data.WeatherInfo
+import com.arc.launcher.data.weatherCity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -32,19 +33,43 @@ object WeatherRepository {
 
     suspend fun current(context: Context): WeatherInfo? = withContext(Dispatchers.IO) {
         val ctx = context.applicationContext
-        if (!SharedPrefsLayoutStore(ctx).loadAppearance().weather) return@withContext null
+        val look = SharedPrefsLayoutStore(ctx).loadAppearance()
+        if (!look.weather) return@withContext null
+        // A place the user picked needs no location permission.
+        look.weatherCity?.let { c -> return@withContext at(c.lat!!, c.lon!!)?.copy(place = c.name) }
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         lock.withLock {
             val at = prefs.getLong("at", 0L)
             val cached = prefs.getString("json", null)?.let(Weather::parse)
-            if (cached != null && System.currentTimeMillis() - at < KEEP_MS) return@withLock cached
-            val loc = location(ctx) ?: return@withLock cached
-            val json = runCatching { fetch(loc) }.getOrNull() ?: return@withLock cached
-            val fresh = Weather.parse(json) ?: return@withLock cached
-            prefs.edit().putLong("at", System.currentTimeMillis()).putString("json", json).apply()
-            fresh
+            val name = prefs.getString("place", null)
+            if (cached != null && System.currentTimeMillis() - at < KEEP_MS) return@withLock cached.copy(place = name)
+            val loc = location(ctx) ?: return@withLock cached?.copy(place = name)
+            val json = runCatching { fetch(loc) }.getOrNull() ?: return@withLock cached?.copy(place = name)
+            val fresh = Weather.parse(json) ?: return@withLock cached?.copy(place = name)
+            val place = placeName(ctx, loc) ?: name
+            prefs.edit().putLong("at", System.currentTimeMillis()).putString("json", json).putString("place", place)
+                .putString("ll", "${loc.latitude},${loc.longitude}").apply()
+            fresh.copy(place = place)
         }
     }
+
+    /** The weather place, or where weather was last fetched: (lat, lon), for sunrise and sunset. */
+    fun lastPlace(context: Context): Pair<Double, Double>? {
+        val ctx = context.applicationContext
+        SharedPrefsLayoutStore(ctx).loadAppearance().weatherCity?.let { return it.lat!! to it.lon!! }
+        val ll = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("ll", null) ?: return null
+        val (a, b) = ll.split(',').mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 } ?: return null
+        return a to b
+    }
+
+    /** Town name for the phone's location, from Android's geocoder (may be unavailable on some phones). */
+    @Suppress("DEPRECATION")
+    private fun placeName(ctx: Context, loc: android.location.Location): String? = runCatching {
+        if (!android.location.Geocoder.isPresent()) return null
+        android.location.Geocoder(ctx).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { a ->
+            a.locality ?: a.subAdminArea ?: a.adminArea
+        }
+    }.getOrNull()
 
     private val places = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, WeatherInfo>>()
 

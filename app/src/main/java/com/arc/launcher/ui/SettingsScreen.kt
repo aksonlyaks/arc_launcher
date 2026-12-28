@@ -1,6 +1,16 @@
 package com.arc.launcher.ui
 
 import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.Dock
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.activity.compose.BackHandler
@@ -30,6 +40,8 @@ import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.Place
+import com.arc.launcher.data.weatherCity
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.foundation.layout.widthIn
@@ -41,10 +53,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.SortByAlpha
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.BugReport
@@ -114,6 +130,8 @@ fun LauncherSettingsScreen(
                     Icon(Icons.Filled.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
+
+            CallBlockCard()
 
             val look = state.appearance
             SectionTitle("Appearance")
@@ -215,11 +233,23 @@ fun LauncherSettingsScreen(
                 }
                 Switch(checked = look.weather, onCheckedChange = null)
             }
+            if (look.weather) {
+                var placeSheet by remember { mutableStateOf(false) }
+                if (placeSheet) WeatherPlaceDialog(look, onEvent) { placeSheet = false }
+                SettingRow(
+                    title = "Weather location",
+                    subtitle = look.weatherCity?.name ?: "Your location",
+                    modifier = Modifier.clickable { placeSheet = true }.testTag("look_weather_place"),
+                    icon = Icons.Outlined.Place,
+                )
+            }
             SettingRow(
                 title = "Screensaver", subtitle = "Pick \"Arc clock\" to show it while charging",
                 modifier = Modifier.clickable { onEvent(LauncherEvent.OpenScreensaverSettings) }.testTag("screensaver"),
                 icon = Icons.Outlined.Bedtime,
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SmartSection(state, onEvent)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             SectionTitle("Widgets")
@@ -240,7 +270,11 @@ fun LauncherSettingsScreen(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            EdgeLightSection(state, accessibilityEnabled, onEvent)
+            EdgeLightSection(state, accessibilityEnabled, onEvent, notificationAccess)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            NotchSection(state, accessibilityEnabled, notificationAccess, onEvent)
+            PaymentAppsRow(state, onEvent)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             SectionTitle("App drawer")
@@ -258,6 +292,12 @@ fun LauncherSettingsScreen(
             }
             ChoiceRow("Drawer icon size", Icons.Outlined.PhotoSizeSelectLarge, "drawer_icons", prefs.iconSize, com.arc.launcher.data.IconSize.entries, { it.title }) {
                 onEvent(LauncherEvent.SetDrawerIconSize(it))
+            }
+            ChoiceRow("Icons per row", Icons.Outlined.GridView, "drawer_columns", prefs.columns, com.arc.launcher.data.DrawerPrefs.COLUMN_CHOICES, { if (it == 0) "Auto" else "$it" }) {
+                onEvent(LauncherEvent.SetDrawerColumns(it))
+            }
+            ChoiceRow("A–Z bar", Icons.Outlined.SortByAlpha, "drawer_az_side", prefs.azLeft, listOf(true, false), { if (it) "Left" else "Right" }) {
+                onEvent(LauncherEvent.SetAzLeft(it))
             }
             fun lists(most: Boolean = prefs.showMostUsed, least: Boolean = prefs.showLeastUsed, notified: Boolean = prefs.showNotified, tint: Boolean = prefs.usageTint) =
                 onEvent(LauncherEvent.SetUsageLists(most, least, notified, tint))
@@ -319,14 +359,15 @@ fun LauncherSettingsScreen(
             )
             SettingRow(
                 title = "Gesture accessibility service",
-                subtitle = if (accessibilityEnabled) "On" else "Off · needed for lock screen and recent apps",
+                subtitle = if (accessibilityEnabled) "On · some payment and bank apps refuse to open while this is on"
+                    else "Off · only needed for the lock screen and recent-apps gestures",
                 action = if (accessibilityEnabled) null else ("Turn on" to { onEvent(LauncherEvent.EnableAccessibility) }),
                 modifier = Modifier.testTag("perm_a11y"),
                 icon = Icons.Outlined.Accessibility,
             )
             SettingRow(
                 title = "Notification badges",
-                subtitle = if (notificationAccess) "On · counts only, no content is read or kept" else "Off · shows unread counts on icons",
+                subtitle = if (notificationAccess) "On · nothing is kept or sent" else "Off · shows unread counts on icons",
                 action = (if (notificationAccess) "Manage" else "Allow") to { onEvent(LauncherEvent.EnableNotificationAccess) },
                 modifier = Modifier.testTag("perm_badges"),
                 icon = Icons.Outlined.NotificationsActive,
@@ -421,7 +462,7 @@ internal fun <T> ChoiceRow(
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
@@ -519,4 +560,96 @@ internal fun ToggleRow(title: String, subtitle: String, icon: androidx.compose.u
         }
         androidx.compose.material3.Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.testTag("${tag}_switch"))
     }
+}
+
+
+/** Standby and smart dock. */
+@Composable
+private fun SmartSection(state: LauncherState, onEvent: (LauncherEvent) -> Unit) {
+    val look = state.appearance
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var dockOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    SectionTitle("Smart features")
+    var eqOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val eq by com.arc.launcher.data.EqBus.settings.collectAsState()
+    val eqOut by com.arc.launcher.data.EqBus.output.collectAsState()
+    SettingRow(
+        title = "Equaliser",
+        subtitle = if (eq.on) "On · ${eq.profileFor(eqOut).name} on ${com.arc.launcher.data.EqOutput.label(eqOut)}" else "iPhone-like sound, presets and 10 bands",
+        modifier = Modifier.clickable { eqOpen = true }.testTag("equalizer"),
+        icon = Icons.Outlined.GraphicEq,
+    )
+    if (eqOpen) com.arc.launcher.ui.EqualizerDialog { eqOpen = false }
+    val on = look.smartDock.rules.filter { it.on && it.apps.isNotEmpty() }
+    SettingRow(
+        title = "Smart dock",
+        subtitle = if (on.isEmpty()) "Different dock apps for work, car, headphones and night" else on.joinToString(" · ") { "${it.context.emoji} ${it.context.title}" },
+        modifier = Modifier.clickable { dockOpen = true }.testTag("smart_dock"),
+        icon = Icons.Outlined.Dock,
+    )
+    if (dockOpen) com.arc.launcher.ui.SmartDockDialog(state, onSave = { onEvent(LauncherEvent.SetAppearance(look.copy(smartDock = it))); dockOpen = false }) { dockOpen = false }
+    val overlay = androidx.compose.runtime.remember(look.standby) { runCatching { android.provider.Settings.canDrawOverlays(ctx) }.getOrDefault(true) }
+    ToggleRow(
+        "Standby", if (look.standby && !overlay) "Needs \"Display over other apps\" to open by itself" else "Bedside clock while charging and locked",
+        Icons.Outlined.NightsStay, look.standby, "toggle_standby",
+    ) { onEvent(LauncherEvent.SetAppearance(look.copy(standby = it))); if (it && !overlay) onEvent(LauncherEvent.RequestOverlayPermission) }
+    if (look.standby) {
+        ToggleRow("Red at night", "Dim red from ${com.arc.launcher.data.SmartDock.hm(look.standbyCfg.nightStart)} to ${com.arc.launcher.data.SmartDock.hm(look.standbyCfg.nightEnd)}", Icons.Outlined.DarkMode, look.standbyRed, "toggle_standby_red") {
+            onEvent(LauncherEvent.SetAppearance(look.copy(standbyRed = it)))
+        }
+        StandbyOptions(look, onEvent)
+        SettingRow(
+            title = "Try standby", subtitle = "Swipe sideways for views, up and down for styles · tap to close",
+            modifier = Modifier.clickable { onEvent(LauncherEvent.PreviewStandby) }.testTag("standby_try"),
+            icon = Icons.Outlined.PlayCircle,
+        )
+    }
+}
+
+
+/** Standby colour, night hours, orientation, world cities and photos. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StandbyOptions(look: com.arc.launcher.data.Appearance, onEvent: (LauncherEvent) -> Unit) {
+    val cfg = look.standbyCfg
+    fun set(c: com.arc.launcher.data.StandbyConfig) = onEvent(LauncherEvent.SetAppearance(look.copy(standbyCfg = c)))
+    Column(Modifier.fillMaxWidth().padding(start = 60.dp, end = 16.dp)) {
+        Text("Clock colour", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.arc.launcher.data.StandbyColor.entries.forEach { c ->
+                Box(
+                    Modifier.padding(vertical = 4.dp).size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Color(c.argb))
+                        .then(if (cfg.color == c) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                        .clickable { set(cfg.copy(color = c)) }.testTag("standby_color_${c.name}"),
+                )
+            }
+        }
+        if (look.standbyRed) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Night", fontSize = 13.sp, modifier = Modifier.width(48.dp))
+            TextButton(onClick = { set(cfg.copy(nightStart = (cfg.nightStart + 1410) % 1440)) }, modifier = Modifier.testTag("standby_night_start_minus")) { Text("−") }
+            Text(com.arc.launcher.data.SmartDock.hm(cfg.nightStart), fontSize = 14.sp, modifier = Modifier.testTag("standby_night_start"))
+            TextButton(onClick = { set(cfg.copy(nightStart = (cfg.nightStart + 30) % 1440)) }, modifier = Modifier.testTag("standby_night_start_plus")) { Text("+") }
+            Text("to", fontSize = 13.sp)
+            TextButton(onClick = { set(cfg.copy(nightEnd = (cfg.nightEnd + 1410) % 1440)) }, modifier = Modifier.testTag("standby_night_end_minus")) { Text("−") }
+            Text(com.arc.launcher.data.SmartDock.hm(cfg.nightEnd), fontSize = 14.sp, modifier = Modifier.testTag("standby_night_end"))
+            TextButton(onClick = { set(cfg.copy(nightEnd = (cfg.nightEnd + 30) % 1440)) }, modifier = Modifier.testTag("standby_night_end_plus")) { Text("+") }
+        }
+    }
+    ToggleRow("Always landscape", "Turns sideways like iPhone StandBy", Icons.Outlined.ScreenRotation, cfg.landscape, "toggle_standby_landscape") { set(cfg.copy(landscape = it)) }
+    var cities by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val chosen = com.arc.launcher.data.WorldClock.decode(cfg.cities)
+    SettingRow(
+        title = "World clock cities", subtitle = chosen.joinToString(", ") { it.name }.ifEmpty { "London, New York, Tokyo" },
+        modifier = Modifier.clickable { cities = true }.testTag("standby_cities"), icon = Icons.Outlined.Public,
+    )
+    if (cities) com.arc.launcher.ui.CityPickerDialog(chosen, 4, "World clock cities", onSave = { set(cfg.copy(cities = com.arc.launcher.data.WorldClock.encode(it))); cities = false }) { cities = false }
+    ToggleRow(
+        "Photos view", if (cfg.photoFolder.isBlank()) "Pick a folder of photos to show" else "Slideshow from your chosen folder",
+        Icons.Outlined.PhotoLibrary, cfg.photos && cfg.photoFolder.isNotBlank(), "toggle_standby_photos",
+    ) { on -> if (on && cfg.photoFolder.isBlank()) onEvent(LauncherEvent.PickStandbyPhotos) else set(cfg.copy(photos = on)) }
+    if (cfg.photos && cfg.photoFolder.isNotBlank()) SettingRow(
+        title = "Change photo folder", subtitle = android.net.Uri.decode(cfg.photoFolder.substringAfterLast("/")).substringAfter(':').ifBlank { "Chosen folder" },
+        modifier = Modifier.clickable { onEvent(LauncherEvent.PickStandbyPhotos) }.testTag("standby_photo_folder"), icon = Icons.Outlined.Folder,
+    )
 }

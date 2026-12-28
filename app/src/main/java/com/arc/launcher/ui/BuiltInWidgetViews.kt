@@ -134,6 +134,11 @@ internal fun BuiltInWidgetView(
         BuiltInWidget.WORLD_CLOCK -> WorldClockWidget(state.notes[spot.id], now, modifier.testTag(tag)) { onEditNote(spot.id) }
         BuiltInWidget.FLIP_WEATHER, BuiltInWidget.STACKED_TIME, BuiltInWidget.TWO_TONE,
         BuiltInWidget.TIME_CARD, BuiltInWidget.STACKED_DATE -> ClockStyleWidget(kind, now, state.appearance, onEvent, modifier.testTag(tag))
+        BuiltInWidget.CITY_WEATHER -> CityWeatherWidget(spot.id, state.notes[spot.id], now, onEvent, modifier.testTag(tag)) { onEditNote(spot.id) }
+        BuiltInWidget.SPEED -> SpeedWidget(spot.id, state.notes[spot.id], onEvent, modifier.testTag(tag))
+        BuiltInWidget.CLIPBOARD -> ClipboardWidget(now, modifier.testTag(tag))
+        BuiltInWidget.CODES -> CodesWidget(onEvent, modifier.testTag(tag))
+        BuiltInWidget.EQUALIZER -> EqualizerWidget(modifier.testTag(tag))
     }
     }
 }

@@ -65,6 +65,16 @@ class AndroidDeviceInfo(context: Context) : DeviceInfo {
 
     override suspend fun weather(): WeatherInfo? = WeatherRepository.current(ctx)
 
+    override fun traffic() = NetInfo.traffic()
+    override fun netType() = NetInfo.type(ctx)
+    override suspend fun netDetails() = NetDetailsReader.read(ctx).also { bands.record(it, System.currentTimeMillis()) }
+    private val bandPrefs by lazy { ctx.getSharedPreferences("band_history", Context.MODE_PRIVATE) }
+    private val bands by lazy { com.arc.launcher.data.BandRecorder({ bandPrefs.getString("events", null) }, { bandPrefs.edit().putString("events", it).apply() }) }
+    override fun bandRecorder() = bands
+    override fun dockSignals() = DockSignalsReader.read(ctx)
+    override suspend fun linkProbe() = SpeedTest.probe()
+    override suspend fun speedTest(progress: (com.arc.launcher.data.SpeedTestStage) -> Unit) = SpeedTest.run(progress)
+
     override suspend fun weatherAt(lat: Double, lon: Double): WeatherInfo? = WeatherRepository.at(lat, lon)
 
     override suspend fun searchPlaces(query: String) = WeatherRepository.search(query)
@@ -164,6 +174,11 @@ class AndroidDeviceInfo(context: Context) : DeviceInfo {
                         md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).orEmpty(),
                         c.playbackState?.state == PlaybackState.STATE_PLAYING,
                         c.packageName,
+                        art = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART),
+                        duration = md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,
+                        position = c.playbackState?.position ?: 0,
+                        positionAt = c.playbackState?.lastPositionUpdateTime?.takeIf { it > 0 }
+                            ?.let { System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - it) }?.let { it / 1000 * 1000 } ?: 0,
                     )
                 },
             )
