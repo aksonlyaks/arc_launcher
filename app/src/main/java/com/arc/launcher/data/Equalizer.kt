@@ -112,7 +112,16 @@ data class EqSettings(
     val user: List<EqProfile> = emptyList(),
     /** Outputs seen so far (so they can be set up even when not connected). */
     val outputs: List<String> = listOf(EqOutput.SPEAKER),
+    /** Music apps the equaliser never connects to (their package names). */
+    val ignored: Set<String> = emptySet(),
 ) {
+    /** Whether the equaliser should connect to [pkg]'s sound. Off means it leaves every app alone. */
+    fun wants(pkg: String?) = on && (pkg == null || pkg !in ignored)
+    /** Which of the [known] sessions (session → package) to connect to; 0 is the whole phone. */
+    fun sessionsToConnect(known: Map<Int, String?>): Set<Int> =
+        known.filter { (_, pkg) -> wants(pkg) }.keys + (if (on && global) setOf(0) else emptySet())
+    fun toggleIgnore(pkg: String) = copy(ignored = if (pkg in ignored) ignored - pkg else ignored + pkg)
+
     fun profileFor(output: String) = profiles[output] ?: EqPresets.IPHONE
     val presets get() = EqPresets.ALL + user
 
@@ -148,13 +157,14 @@ data class EqSettings(
         outputs.forEach { append("out=").append(it.replace('\n', ' ')).append('\n') }
         profiles.forEach { (k, v) -> append("p=").append(k.replace('\t', ' ').replace('\n', ' ')).append('\t').append(v.encode()).append('\n') }
         user.forEach { append("u=").append(it.encode()).append('\n') }
+        ignored.sorted().forEach { append("ign=").append(it.replace('\n', ' ')).append('\n') }
     }
 
     companion object {
         fun decode(raw: String?): EqSettings {
             if (raw.isNullOrBlank()) return EqSettings()
             var on = false; var global = false
-            val outs = mutableListOf<String>(); val profiles = LinkedHashMap<String, EqProfile>(); val user = mutableListOf<EqProfile>()
+            val outs = mutableListOf<String>(); val profiles = LinkedHashMap<String, EqProfile>(); val user = mutableListOf<EqProfile>(); val ign = mutableSetOf<String>()
             raw.lines().forEach { l ->
                 val (k, v) = l.split('=', limit = 2).let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "") }
                 when (k) {
@@ -163,9 +173,10 @@ data class EqSettings(
                     "out" -> if (v.isNotBlank()) outs += v
                     "p" -> v.split('\t', limit = 2).takeIf { it.size == 2 }?.let { (o, e) -> EqProfile.decode(e)?.let { profiles[o] = it } }
                     "u" -> EqProfile.decode(v)?.let { user += it }
+                    "ign" -> if (v.isNotBlank()) ign += v
                 }
             }
-            return EqSettings(on, global, profiles, user, (listOf(EqOutput.SPEAKER) + outs).distinct())
+            return EqSettings(on, global, profiles, user, (listOf(EqOutput.SPEAKER) + outs).distinct(), ign)
         }
     }
 }
@@ -191,4 +202,8 @@ object EqBus {
         if (key !in _settings.value.outputs) update { it.copy(outputs = it.outputs + key) }
     }
     fun setActive(apps: List<String>) { _active.value = apps }
+    /** Package names of music apps that have announced their sound, newest first. */
+    private val _seen = MutableStateFlow<List<String>>(emptyList())
+    val seen: StateFlow<List<String>> = _seen
+    fun saw(pkg: String) { _seen.value = (listOf(pkg) + _seen.value).distinct().take(12) }
 }

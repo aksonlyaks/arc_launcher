@@ -48,6 +48,8 @@ object EqEngine {
     }
 
     private val chains = LinkedHashMap<Int, Chain>()
+    /** Every session a music app has announced (session → package), connected or not. */
+    private val known = LinkedHashMap<Int, String?>()
     private var started = false
     private lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
@@ -108,16 +110,26 @@ object EqEngine {
     }
 
     @Synchronized fun open(session: Int, pkg: String?) {
-        if (session in chains) return
-        val c = Chain(session, pkg)
-        build(c)
-        chains[session] = c
-        apply(c, EqBus.settings.value, EqBus.output.value)
-        publish()
+        known[session] = pkg
+        pkg?.let { EqBus.saw(it) }
+        sync(EqBus.settings.value)
+        chains[session]?.let { apply(it, EqBus.settings.value, EqBus.output.value) }
     }
 
     @Synchronized fun close(session: Int) {
+        known.remove(session)
         chains.remove(session)?.release()
+        publish()
+    }
+
+    /**
+     * Connects to the sessions the settings want and lets go of the rest. With the equaliser off nothing is
+     * attached at all: some players (power-saving "offload" playback) go silent when any effect attaches.
+     */
+    private fun sync(s: EqSettings) {
+        val want = s.sessionsToConnect(known)
+        (chains.keys - want).toList().forEach { chains.remove(it)?.release() }
+        (want - chains.keys).forEach { session -> chains[session] = Chain(session, known[session]).also { build(it) } }
         publish()
     }
 
@@ -145,9 +157,7 @@ object EqEngine {
 
     @Synchronized private fun applyAll(s: EqSettings, output: String) {
         if (!::app.isInitialized) return
-        // Phone-wide mode is session 0.
-        if (s.on && s.global && 0 !in chains) open(0, null)
-        if ((!s.on || !s.global) && 0 in chains) close(0)
+        sync(s) // phone-wide mode is session 0
         chains.values.forEach { apply(it, s, output) }
     }
 

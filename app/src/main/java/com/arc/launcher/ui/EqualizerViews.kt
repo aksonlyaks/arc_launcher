@@ -157,6 +157,7 @@ fun EqualizerScreen(s: EqSettings, output: String, active: List<String>, onChang
                 }
                 Switch(s.global, { v -> onChange { it.copy(global = v) } }, Modifier.testTag("eq_global"))
             }
+            IgnoredApps(s, onChange)
             Text(
                 "Turn off Realme's own Dolby Atmos / Realme Sound effects so the two don't stack.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -234,4 +235,29 @@ internal fun EqualizerWidget(modifier: Modifier) {
         }
     }
     if (open) EqualizerDialog { open = false }
+}
+
+/** Music apps the equaliser has met, each with a switch to leave it alone. */
+@Composable
+private fun IgnoredApps(s: EqSettings, onChange: ((EqSettings) -> EqSettings) -> Unit) {
+    val seen by EqBus.seen.collectAsState()
+    val pkgs = (seen + s.ignored.sorted()).distinct()
+    val pm = androidx.compose.ui.platform.LocalContext.current.packageManager
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    Label("Leave these apps alone")
+    if (pkgs.isEmpty()) Text(
+        "Music apps show here after they play. Switch one on if its sound stops while the equaliser is on.",
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
+    )
+    pkgs.forEach { pkg ->
+        val name = remember(pkg) { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), fontSize = 15.sp)
+            Switch(pkg in s.ignored, { onChange { it.toggleIgnore(pkg) } }, Modifier.testTag("eq_ignore_$pkg"))
+        }
+    }
+    if (s.global && s.ignored.isNotEmpty()) Text(
+        "Phone-wide mode still reaches every app.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+    )
 }
