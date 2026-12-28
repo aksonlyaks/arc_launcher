@@ -38,6 +38,31 @@ class StandbyActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) = finish()
     }
     private val icons = HashMap<String, ImageBitmap?>()
+    /** True while StandBy shares the screen with another app (Android split screen). */
+    private var split by androidx.compose.runtime.mutableStateOf(false)
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        split = isInMultiWindowMode
+    }
+
+    /** Opens Google Maps; [beside] asks Android to put it next to StandBy in split screen. */
+    private fun openMaps(beside: Boolean) {
+        val maps = packageManager.getLaunchIntentForPackage(com.arc.launcher.data.NavBus.GOOGLE_MAPS) ?: run {
+            android.widget.Toast.makeText(this, "Google Maps isn't installed", android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        maps.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (beside) maps.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        runCatching { startActivity(maps) }
+        if (!beside) { finish(); return }
+        if (!isInMultiWindowMode) window.decorView.postDelayed({
+            if (!isInMultiWindowMode) android.widget.Toast.makeText(
+                applicationContext,
+                "To see both: open Recents, tap the StandBy card's icon › Split screen, then pick Google Maps.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }, 1200)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +71,12 @@ class StandbyActivity : ComponentActivity() {
         else @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Draw under the camera cutout too, so no coloured strip shows beside it in landscape.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                                        else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -57,6 +88,7 @@ class StandbyActivity : ComponentActivity() {
         val cfg = look.standbyCfg
         requestedOrientation = if (cfg.landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        split = isInMultiWindowMode
         val info = AndroidDeviceInfo(this)
         val statePrefs = getSharedPreferences("standby_state", MODE_PRIVATE)
         val cities = com.arc.launcher.data.WorldClock.decode(cfg.cities)
@@ -96,7 +128,7 @@ class StandbyActivity : ComponentActivity() {
                 StandbyData(
                     weather, alarm, events, media, counts.keys.sorted(), ::iconFor, photos, sun, cities, info::mediaCommand,
                     place = weather?.place, here = here, volume = volume,
-                    nav = nav, onOpenNav = { nav?.pkg?.let { p -> packageManager.getLaunchIntentForPackage(p)?.let { runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() } } } },
+                    nav = nav, onOpenNav = { openMaps(beside = split) }, onSplitMaps = { openMaps(beside = true) },
                     onVolume = { d ->
                         runCatching { am?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (d > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0) }
                         volTick++
@@ -104,6 +136,7 @@ class StandbyActivity : ComponentActivity() {
                 ),
                 cfg, state, look.standbyRed,
                 onState = { f -> state = f(state); statePrefs.edit().putString("s", state.encode()).apply() },
+                split = split,
                 onExit = ::finish,
             )
         }
@@ -166,8 +199,9 @@ class StandbyActivity : ComponentActivity() {
         runCatching { packageManager.getApplicationIcon(pkg).toBitmap(64, 64).asImageBitmap() }.getOrNull()
     }
 
-    override fun onResume() { super.onResume(); Standby.showing.value = true }
-    override fun onPause() { Standby.showing.value = false; super.onPause() }
+    // Start/stop rather than resume/pause: in split screen StandBy stays visible while Maps has focus.
+    override fun onStart() { super.onStart(); Standby.showing.value = true }
+    override fun onStop() { Standby.showing.value = false; super.onStop() }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(unplugged) }

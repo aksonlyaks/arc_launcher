@@ -176,6 +176,7 @@ class MainActivity : FragmentActivity() {
         CrashLog.install(applicationContext)
         CrashLog.showIfAny(this)
         com.arc.launcher.system.ArcNotificationListener.publishTally(applicationContext)
+        com.arc.launcher.data.Shortcuts.source = com.arc.launcher.system.LauncherShortcuts(applicationContext)
         com.arc.launcher.system.ClipCapture.init(applicationContext)
         com.arc.launcher.system.SmartCardsFeed.init(applicationContext)
         runCatching { com.arc.launcher.system.EqEngine.start(applicationContext) }

@@ -139,6 +139,7 @@ internal fun BuiltInWidgetView(
         BuiltInWidget.CLIPBOARD -> ClipboardWidget(now, modifier.testTag(tag))
         BuiltInWidget.CODES -> CodesWidget(onEvent, modifier.testTag(tag))
         BuiltInWidget.EQUALIZER -> EqualizerWidget(modifier.testTag(tag))
+        BuiltInWidget.SHORTCUTS -> AppShortcutsWidget(state.notes[spot.id], modifier.testTag(tag)) { onEditNote(spot.id) }
     }
     }
 }

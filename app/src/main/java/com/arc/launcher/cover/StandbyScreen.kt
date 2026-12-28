@@ -127,6 +127,8 @@ class StandbyData(
     /** Turn-by-turn step while a maps app navigates; [onOpenNav] opens it. */
     val nav: com.arc.launcher.data.NavInfo? = null,
     val onOpenNav: () -> Unit = {},
+    /** Puts Google Maps beside StandBy in split screen. */
+    val onSplitMaps: () -> Unit = {},
 )
 
 /**
@@ -143,6 +145,8 @@ fun StandbyScreen(
     redAtNight: Boolean,
     onState: ((StandbyState) -> StandbyState) -> Unit,
     animate: Boolean = true,
+    /** StandBy has half the screen (Android split screen with Google Maps). */
+    split: Boolean = false,
     onExit: () -> Unit,
 ) {
     val cal = remember(now) { Calendar.getInstance().apply { timeInMillis = now } }
@@ -161,6 +165,7 @@ fun StandbyScreen(
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onExit)
                 .testTag(if (night) "standby_night" else "standby"),
         ) {
+            if (split) SplitStandby(now, is24, data) else {
             HorizontalPager(pager, Modifier.fillMaxSize().offset(dx.dp, dy.dp).testTag("standby_pager")) { i ->
                 when (pages[i]) {
                     StandbyPage.WIDGETS -> WidgetsView(now, is24, data, state, animate, onState)
@@ -182,6 +187,7 @@ fun StandbyScreen(
                     if (bmp != null) Image(bmp, pkg, Modifier.size(18.dp).clip(CircleShape), colorFilter = if (night) grey else null)
                     else Box(Modifier.size(7.dp).clip(CircleShape).background(ink.soft))
                 }
+            }
             }
         }
     }
@@ -622,6 +628,47 @@ private fun NowPlaying(now: Long, m: MediaInfo, data: StandbyData, onHide: () ->
 
 /** Like Android Auto: the next turn on the left; music (or the clock) on the right. */
 @Composable
+private fun NavStep(nav: com.arc.launcher.data.NavInfo, big: Boolean) {
+    val ink = LocalInk.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val arrow = nav.arrow
+        if (arrow != null) Image(arrow.asImageBitmap(), null, Modifier.size(if (big) 72.dp else 52.dp), colorFilter = ColorFilter.tint(ink.main))
+        else Text("➤", color = ink.main, fontSize = if (big) 56.sp else 40.sp)
+        Text(nav.distance, color = ink.main, fontSize = if (big) 40.sp else 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 14.dp).testTag("standby_nav_distance"))
+    }
+    Text(nav.instruction, color = ink.main, fontSize = if (big) 24.sp else 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp).testTag("standby_nav_step"))
+    if (nav.eta.isNotBlank()) Text(nav.eta, color = ink.main.copy(alpha = 0.75f), fontSize = if (big) 16.sp else 14.sp, modifier = Modifier.padding(top = 8.dp).testTag("standby_nav_eta"))
+}
+
+/** StandBy's half of Android split screen, next to Google Maps: the next turn, then music, with the time slid down. */
+@Composable
+private fun SplitStandby(now: Long, is24: Boolean, data: StandbyData) {
+    val ink = LocalInk.current
+    val nav = data.nav
+    val m = data.media
+    Column(
+        Modifier.fillMaxSize().background(Color.Black).padding(14.dp).testTag("standby_split"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (nav != null) Column(
+            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp))
+                .background(if (ink.night) ink.card else Color(0xFF0B6E4F)).clickable(onClick = data.onOpenNav).padding(18.dp).testTag("standby_split_nav"),
+            verticalArrangement = Arrangement.Center,
+        ) { NavStep(nav, big = false) }
+        if (m != null) Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp)).background(ink.card).testTag("standby_split_music")) {
+            MusicCard(m, data.onMedia)
+        }
+        Column(
+            Modifier.fillMaxWidth().then(if (nav == null && m == null) Modifier.weight(1f) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
+        ) {
+            Text(timeText(now, is24), color = ink.main, fontSize = if (nav == null && m == null) 96.sp else 44.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("standby_split_time"))
+            Text(java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()).format(java.util.Date(now)), color = ink.soft, fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
 private fun NavSplit(now: Long, is24: Boolean, nav: com.arc.launcher.data.NavInfo, m: MediaInfo?, data: StandbyData) {
     val ink = LocalInk.current
     Row(
@@ -634,19 +681,20 @@ private fun NavSplit(now: Long, is24: Boolean, nav: com.arc.launcher.data.NavInf
                 .background(if (ink.night) ink.card else Color(0xFF0B6E4F)).clickable(onClick = data.onOpenNav).padding(24.dp).testTag("standby_nav"),
             verticalArrangement = Arrangement.Center,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val arrow = nav.arrow
-                if (arrow != null) Image(arrow.asImageBitmap(), null, Modifier.size(72.dp), colorFilter = ColorFilter.tint(ink.main))
-                else Text("➤", color = ink.main, fontSize = 56.sp)
-                Text(nav.distance, color = ink.main, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 16.dp).testTag("standby_nav_distance"))
-            }
-            Text(nav.instruction, color = ink.main, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp).testTag("standby_nav_step"))
-            if (nav.eta.isNotBlank()) Text(nav.eta, color = ink.main.copy(alpha = 0.75f), fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp))
+            NavStep(nav, big = true)
+            Text(
+                "⧉  Split with Google Maps", color = ink.main, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 18.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.16f))
+                    .clickable(onClick = data.onSplitMaps).padding(horizontal = 16.dp, vertical = 9.dp).testTag("standby_split_maps"),
+            )
         }
         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(ink.card)) {
             if (m != null) MusicCard(m, data.onMedia)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(timeText(now, is24), color = ink.main, fontSize = 72.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("standby_nav_time"))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(timeText(now, is24), color = ink.main, fontSize = 72.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("standby_nav_time"))
+                    Text(java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.getDefault()).format(java.util.Date(now)), color = ink.soft, fontSize = 18.sp)
+                }
             }
         }
     }

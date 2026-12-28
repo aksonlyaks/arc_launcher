@@ -89,7 +89,9 @@ data class NavInfo(val key: String, val pkg: String, val distance: String, val i
 /** Live navigation for StandBy's split view. */
 object NavBus {
     val nav = kotlinx.coroutines.flow.MutableStateFlow<NavInfo?>(null)
-    val APPS = setOf("com.google.android.apps.maps", "com.waze", "com.mappls.android", "com.here.app.maps", "com.sygic.aura")
+    const val GOOGLE_MAPS = "com.google.android.apps.maps"
+    /** Only Google Maps drives StandBy's navigation view. */
+    val APPS = setOf(GOOGLE_MAPS)
 }
 
 /** Standby: a bedside clock shown while charging. */

@@ -33,6 +33,12 @@ data class DockSignals(
 data class SmartDockConfig(val rules: List<DockRule> = DockContext.entries.map { DockRule(it) }) {
     val anyOn get() = rules.any { it.on && it.apps.isNotEmpty() }
     fun rule(c: DockContext) = rules.first { it.context == c }
+    /** Adds [key] to the [context] dock (turning it on, at most [MAX] apps) or takes it out if it's there. */
+    fun toggleApp(context: DockContext, key: String): SmartDockConfig {
+        val r = rule(context)
+        return update(if (key in r.apps) r.copy(apps = r.apps - key) else if (r.apps.size >= MAX) r else r.copy(on = true, apps = r.apps + key))
+    }
+
     fun update(rule: DockRule) = copy(rules = rules.map { if (it.context == rule.context) rule else it })
 
     /** Moves [c] one place up (-1) or down (+1) in the priority list. */
@@ -50,6 +56,7 @@ data class SmartDockConfig(val rules: List<DockRule> = DockContext.entries.map {
     }
 
     companion object {
+        const val MAX = 5
         const val NIGHT_START = 22 * 60
         const val NIGHT_END = 6 * 60
 

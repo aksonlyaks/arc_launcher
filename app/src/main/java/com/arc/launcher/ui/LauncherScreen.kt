@@ -91,6 +91,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -342,8 +343,9 @@ fun LauncherScreen(
         else hosted(spot, lp, m)
     }
     var folderPickerFor by remember { mutableStateOf<AppInfo?>(null) }
+    var smartDockFor by remember { mutableStateOf<AppInfo?>(null) }
     val homeRoom = state.homeHasRoom
-    val menus = remember(state.layout, state.locked, homeRoom, onEvent) { MenuBuilder(state.layout, state.locked, homeRoom, onEvent) { folderPickerFor = it } }
+    val menus = remember(state.layout, state.locked, homeRoom, onEvent) { MenuBuilder(state.layout, state.locked, homeRoom, onEvent, { folderPickerFor = it }) { smartDockFor = it } }
 
     BackHandler(enabled = state.drawerOpen) { onEvent(LauncherEvent.CloseDrawer) }
     CompositionLocalProvider(
@@ -408,6 +410,9 @@ fun LauncherScreen(
             com.arc.launcher.data.BuiltInWidget.CITY_WEATHER -> CityWeatherDialog(
                 state.notes[id], onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
             )
+            com.arc.launcher.data.BuiltInWidget.SHORTCUTS -> AppShortcutsDialog(
+                state.notes[id], state.apps, onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
+            )
             com.arc.launcher.data.BuiltInWidget.WORLD_CLOCK -> WorldClockDialog(
                 state.notes[id], onSave = { onEvent(LauncherEvent.SetNote(id, it)); editingNote = null }, onDismiss = { editingNote = null },
             )
@@ -421,6 +426,10 @@ fun LauncherScreen(
 
     state.widgetOptions?.let { options ->
         WidgetPickerDialog(state, options, widgetPreview, icons, state.apps, onPick = { onEvent(LauncherEvent.PickWidget(it)) }, onDismiss = { onEvent(LauncherEvent.CloseWidgetPicker) })
+    }
+
+    smartDockFor?.let { app ->
+        SmartDockPicker(app, state.appearance.smartDock, onSave = { onEvent(LauncherEvent.SetAppearance(state.appearance.copy(smartDock = it))) }) { smartDockFor = null }
     }
 
     folderPickerFor?.let { app ->
@@ -439,8 +448,12 @@ internal class MenuBuilder(
     private val homeRoom: Boolean,
     private val onEvent: (LauncherEvent) -> Unit,
     private val pickFolder: (AppInfo) -> Unit,
+    private val pickSmartDock: (AppInfo) -> Unit = {},
 ) {
     fun forApp(app: AppInfo, place: MenuPlace, folderId: String? = null): List<Pair<String, () -> Unit>> = buildList {
+        com.arc.launcher.data.Shortcuts.forPackage(app.packageName).forEach { sc ->
+            add(com.arc.launcher.data.Shortcuts.menuTitle(sc) to { com.arc.launcher.data.Shortcuts.source?.launch(sc); Unit })
+        }
         if (place == MenuPlace.FOLDER && folderId != null) {
             add("Remove from folder" to { onEvent(LauncherEvent.RemoveFromFolder(folderId, app)) })
         } else {
@@ -451,6 +464,7 @@ internal class MenuBuilder(
         }
         if (layout.isInDock(app.key)) add("Remove from Dock" to { onEvent(LauncherEvent.UnpinDock(app)) })
         else if (!layout.dockFull) add("Add to Dock" to { onEvent(LauncherEvent.PinDock(app)) })
+        add("Add to Smart dock…" to { pickSmartDock(app) })
         if (place == MenuPlace.DRAWER) add("Hide app" to { onEvent(LauncherEvent.Hide(app)) })
         if (app.key in locked) add("Unlock app" to { onEvent(LauncherEvent.SetLocked(app, false)) })
         else add("Lock app" to { onEvent(LauncherEvent.SetLocked(app, true)) })
@@ -948,8 +962,13 @@ internal fun AppIcon(
             }
         }
         if (menuOpen) DropdownMenu(expanded = true, onDismissRequest = { menuOpen = false }) {
-            menu().forEach { (title, action) ->
-                DropdownMenuItem(text = { Text(title) }, onClick = { menuOpen = false; action() })
+            val items = menu()
+            val shortcutCount = items.count { com.arc.launcher.data.Shortcuts.fromMenuTitle(it.first) != null }
+            items.forEachIndexed { i, (title, action) ->
+                val sc = com.arc.launcher.data.Shortcuts.fromMenuTitle(title)
+                if (sc != null) ShortcutMenuItem(sc, i) { menuOpen = false; action() }
+                else DropdownMenuItem(text = { Text(title) }, onClick = { menuOpen = false; action() })
+                if (shortcutCount > 0 && i == shortcutCount - 1) androidx.compose.material3.HorizontalDivider()
             }
         }
     }
@@ -1609,6 +1628,7 @@ private fun builtInIcon(opt: WidgetOption) = when (com.arc.launcher.data.BuiltIn
     com.arc.launcher.data.BuiltInWidget.CLIPBOARD -> Icons.Outlined.ContentPaste
     com.arc.launcher.data.BuiltInWidget.CODES -> Icons.Outlined.LocalShipping
     com.arc.launcher.data.BuiltInWidget.EQUALIZER -> Icons.Outlined.GraphicEq
+    com.arc.launcher.data.BuiltInWidget.SHORTCUTS -> Icons.Outlined.Bolt
     null -> null
     else -> Icons.Outlined.Schedule
 }
