@@ -239,7 +239,9 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val (hh, mm) = timeText(now, is24).split(':')
                             val on = rememberBlink(animate)
-                            val st = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, fontSize = (maxHeight.value * 0.36f).coerceIn(36f, 120f).sp, fontWeight = FontWeight.Bold)
+                            // Fill the card: five glyphs are about 2.75 em wide in Inter Display Bold.
+                            val size = minOf(maxWidth.value * 0.96f / 2.75f, maxHeight.value * 0.8f).coerceAtLeast(36f)
+                            val st = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, fontSize = size.sp, lineHeight = size.sp, fontWeight = FontWeight.Bold, letterSpacing = (-size * 0.03f).sp)
                             Row(Modifier.testTag("standby_time_row")) {
                                 Text(hh, color = ink.main, style = st, modifier = Modifier.testTag("standby_time"))
                                 Text(":", color = ink.main.copy(alpha = if (on) 1f else 0.15f), style = st, modifier = Modifier.testTag("standby_colon"))
@@ -277,12 +279,12 @@ private fun Card(m: Modifier, bare: Boolean = false, content: @Composable () -> 
 private fun CalendarCard(now: Long, is24: Boolean, events: List<CalendarEvent>) {
     val ink = LocalInk.current
     Column(Modifier.fillMaxSize().padding(18.dp).testTag("standby_calendar")) {
-        Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(now)).uppercase(), color = ink.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(now)).uppercase(), color = calendarHighlight(ink), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(SimpleDateFormat("d", Locale.getDefault()).format(Date(now)), color = ink.main, fontSize = 56.sp, fontWeight = FontWeight.Light)
         if (events.isEmpty()) Text("No more events today", color = ink.soft, fontSize = 14.sp)
         events.take(3).forEach { e ->
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(26.dp).background(ink.accent))
+                Box(Modifier.width(3.dp).height(26.dp).background(calendarHighlight(ink)))
                 Column(Modifier.padding(start = 8.dp)) {
                     Text(e.title, color = ink.main, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (e.allDay) "All day" else SimpleDateFormat(if (is24) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date(e.begin)), color = ink.soft, fontSize = 12.sp)
@@ -297,8 +299,8 @@ private fun WeatherCard(w: WeatherInfo?) {
     val ink = LocalInk.current
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).testTag("standby_weather_card"), contentAlignment = Alignment.CenterStart) {
         if (w == null) { Text("Weather is off or loading", color = ink.soft, fontSize = 14.sp); return@BoxWithConstraints }
-        val temp = (maxHeight.value * 0.42f).coerceIn(48f, 132f)
-        val small = (temp * 0.2f).coerceIn(14f, 24f)
+        val temp = minOf(maxHeight.value * 0.55f, maxWidth.value * 0.42f).coerceAtLeast(48f)
+        val small = (temp * 0.2f).coerceIn(16f, 36f)
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(w.place ?: "Here", color = ink.main, fontSize = small.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("standby_weather_place"))
@@ -334,8 +336,8 @@ private fun DateCard(now: Long) {
     val ink = LocalInk.current
     val d = Date(now)
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).testTag("standby_date"), contentAlignment = Alignment.CenterStart) {
-        val big = (maxHeight.value * 0.6f).coerceIn(64f, 190f)
-        val top = (big * 0.3f).coerceIn(20f, 52f)
+        val big = minOf(maxHeight.value * 0.7f, maxWidth.value * 0.6f).coerceAtLeast(64f)
+        val top = (big * 0.24f).coerceIn(20f, 60f)
         Column {
             Row {
                 Text(SimpleDateFormat("EEE", Locale.getDefault()).format(d), color = if (ink.night) ink.main else Color(0xFFFF453A), fontSize = top.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("standby_date_day"))
@@ -424,7 +426,7 @@ private fun MonthCard(now: Long) {
         val cellH = ((maxHeight.value - 44) / (rows + 1)).coerceIn(14f, 48f)
         val font = (cellH * 0.55f).coerceIn(10f, 24f).sp
         Column {
-            Text(d.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()).uppercase(), color = ink.accent, fontSize = (font.value + 4).sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("standby_month_name"))
+            Text(d.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()).uppercase(), color = calendarHighlight(ink), fontSize = (font.value + 4).sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("standby_month_name"))
             Row(Modifier.fillMaxWidth()) {
                 java.time.DayOfWeek.entries.forEachIndexed { i, wd ->
                     Text(wd.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()), color = if (i >= 5) ink.soft else ink.main, fontSize = font, fontWeight = FontWeight.Bold,
@@ -439,7 +441,7 @@ private fun MonthCard(now: Long) {
                             if (day != null) {
                                 val today = day == d.dayOfMonth
                                 Box(
-                                    Modifier.size((cellH * 0.92f).dp).clip(CircleShape).background(if (today) ink.accent else Color.Transparent)
+                                    Modifier.size((cellH * 0.92f).dp).clip(CircleShape).background(if (today) calendarHighlight(ink) else Color.Transparent)
                                         .then(if (today) Modifier.testTag("standby_today") else Modifier),
                                     contentAlignment = Alignment.Center,
                                 ) { Text("$day", color = if (today) Color.Black else ink.main, fontSize = font, fontWeight = FontWeight.SemiBold) }
@@ -837,3 +839,7 @@ internal val StandbyFont = androidx.compose.ui.text.font.FontFamily(
     androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_bold, FontWeight.Bold),
     androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_black, FontWeight.Black),
 )
+
+/** Calendar highlights are iPhone orange (dim at night). */
+private val CalendarOrange = Color(0xFFFF9F0A)
+private fun calendarHighlight(ink: Ink) = if (ink.night) ink.accent else CalendarOrange
