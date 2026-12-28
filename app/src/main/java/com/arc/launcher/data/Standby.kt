@@ -144,3 +144,15 @@ object Standby {
     /** Where the sun is: 0 at sunrise, 1 at sunset; below 0 or above 1 at night. */
     fun sunProgress(minute: Int, rise: Int, set: Int): Float = (minute - rise).toFloat() / (set - rise).coerceAtLeast(1)
 }
+
+/** Size of StandBy's left clock: below 1 shrinks the text, above 1 widens the left card. */
+object StandbyScale {
+    const val MIN = 0.5f
+    const val MAX = 1.5f
+    fun clamp(v: Float) = if (v.isNaN()) 1f else v.coerceIn(MIN, MAX)
+    /** Text size factor (never above 1, so text stays inside its card). */
+    fun text(v: Float) = minOf(1f, clamp(v))
+    /** Left card's width weight against the right card's 1. */
+    fun weight(v: Float) = maxOf(1f, clamp(v))
+    fun percent(v: Float) = Math.round(clamp(v) * 100)
+}

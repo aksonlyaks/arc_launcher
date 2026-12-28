@@ -89,6 +89,7 @@ class StandbyActivity : ComponentActivity() {
         requestedOrientation = if (cfg.landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         split = isInMultiWindowMode
+        val leftScale = com.arc.launcher.system.StandbyScalePrefs.get(this)
         val info = AndroidDeviceInfo(this)
         val statePrefs = getSharedPreferences("standby_state", MODE_PRIVATE)
         val cities = com.arc.launcher.data.WorldClock.decode(cfg.cities)
@@ -137,6 +138,7 @@ class StandbyActivity : ComponentActivity() {
                 cfg, state, look.standbyRed,
                 onState = { f -> state = f(state); statePrefs.edit().putString("s", state.encode()).apply() },
                 split = split,
+                leftScale = leftScale, onLeftScale = { com.arc.launcher.system.StandbyScalePrefs.set(this, it) },
                 onExit = ::finish,
             )
         }

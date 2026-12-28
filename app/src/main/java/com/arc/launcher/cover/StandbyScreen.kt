@@ -1,5 +1,10 @@
 package com.arc.launcher.cover
 
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -156,6 +161,9 @@ fun StandbyScreen(
     animate: Boolean = true,
     /** StandBy has half the screen (Android split screen with Google Maps). */
     split: Boolean = false,
+    /** Left clock size, see [com.arc.launcher.data.StandbyScale]; pinching it calls [onLeftScale]. */
+    leftScale: Float = 1f,
+    onLeftScale: (Float) -> Unit = {},
     onExit: () -> Unit,
 ) {
     val cal = remember(now) { Calendar.getInstance().apply { timeInMillis = now } }
@@ -180,7 +188,7 @@ fun StandbyScreen(
             if (split) SplitStandby(now, is24, data) else {
             HorizontalPager(pager, Modifier.fillMaxSize().offset(dx.dp, dy.dp).testTag("standby_pager")) { i ->
                 when (pages[i]) {
-                    StandbyPage.WIDGETS -> WidgetsView(now, is24, data, state, animate, onState)
+                    StandbyPage.WIDGETS -> WidgetsView(now, is24, data, state, animate, onState, leftScale, onLeftScale)
                     StandbyPage.CLOCKS -> ClocksView(now, is24, data, state, animate) { c -> onState { it.copy(clock = c) } }
                     StandbyPage.PHOTOS -> PhotosView(now, is24, data.photos)
                 }
@@ -225,14 +233,35 @@ private fun <T> rememberChoice(items: List<T>, current: T, onPick: (T) -> Unit):
 // ---------- Widgets view ----------
 
 @Composable
-private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: StandbyState, animate: Boolean, onChange: ((StandbyState) -> StandbyState) -> Unit) {
+private fun WidgetsView(
+    now: Long, is24: Boolean, data: StandbyData, state: StandbyState, animate: Boolean, onChange: ((StandbyState) -> StandbyState) -> Unit,
+    leftScale: Float = 1f, onLeftScale: (Float) -> Unit = {},
+) {
     val ink = LocalInk.current
+    var scale by remember(leftScale) { mutableFloatStateOf(com.arc.launcher.data.StandbyScale.clamp(leftScale)) }
+    val shrink = com.arc.launcher.data.StandbyScale.text(scale)
+    // Two-finger pinch resizes the left clock; one finger still swipes between clocks.
+    val pinch = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var pinched = false
+            do {
+                val e = awaitPointerEvent()
+                if (e.changes.count { it.pressed } >= 2) {
+                    val z = e.calculateZoom()
+                    if (z != 1f) { scale = com.arc.launcher.data.StandbyScale.clamp(scale * z); pinched = true }
+                    e.changes.forEach { it.consume() }
+                }
+            } while (e.changes.any { it.pressed })
+            if (pinched) onLeftScale(scale)
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp).testTag("standby_widgets")) {
         val wide = maxWidth > maxHeight
         val left = rememberChoice(StandbyLeft.entries, state.left) { l -> onChange { it.copy(left = l) } }
         val right = rememberChoice(StandbyRight.entries, state.right) { r -> onChange { it.copy(right = r) } }
         // Flip, date and weather sit straight on black, like iPhone.
-        @Composable fun Left(m: Modifier) = Card(m, bare = StandbyLeft.entries[left.currentPage] != StandbyLeft.DIGITAL && StandbyLeft.entries[left.currentPage] != StandbyLeft.ANALOG) {
+        @Composable fun Left(m: Modifier) = Card(m.then(pinch).testTag("standby_left_card"), bare = StandbyLeft.entries[left.currentPage] != StandbyLeft.DIGITAL && StandbyLeft.entries[left.currentPage] != StandbyLeft.ANALOG) {
             VerticalPager(left, Modifier.fillMaxSize().testTag("standby_left")) { i ->
                 when (StandbyLeft.entries[i]) {
                     StandbyLeft.DIGITAL -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -240,7 +269,7 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
                             val (hh, mm) = timeText(now, is24).split(':')
                             val on = rememberBlink(animate)
                             // Fill the card: five glyphs are about 2.75 em wide in Inter Display Bold.
-                            val size = minOf(maxWidth.value * 0.96f / 2.75f, maxHeight.value * 0.8f).coerceAtLeast(36f)
+                            val size = (minOf(maxWidth.value * 0.96f / 2.75f, maxHeight.value * 0.8f) * shrink).coerceAtLeast(24f)
                             val st = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, fontSize = size.sp, lineHeight = size.sp, fontWeight = FontWeight.Bold, letterSpacing = (-size * 0.03f).sp)
                             Row(Modifier.testTag("standby_time_row")) {
                                 Text(hh, color = ink.main, style = st, modifier = Modifier.testTag("standby_time"))
@@ -249,9 +278,9 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
                             }
                         }
                     }
-                    StandbyLeft.FLIP -> FlipClock(now, is24, animate)
-                    StandbyLeft.DATE -> DateCard(now)
-                    StandbyLeft.ANALOG -> Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Dial(now, animate, Modifier.fillMaxHeight().aspectRatio(1f)) }
+                    StandbyLeft.FLIP -> FlipClock(now, is24, animate, shrink)
+                    StandbyLeft.DATE -> DateCard(now, shrink)
+                    StandbyLeft.ANALOG -> Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Dial(now, animate, Modifier.fillMaxHeight(shrink).aspectRatio(1f)) }
                 }
             }
         }
@@ -266,7 +295,7 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
                 }
             }
         }
-        if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) { Left(Modifier.weight(1f)); Right(Modifier.weight(1f)) }
+        if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) { Left(Modifier.weight(com.arc.launcher.data.StandbyScale.weight(scale))); Right(Modifier.weight(1f)) }
         else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) { Left(Modifier.weight(1f)); Right(Modifier.weight(1f)) }
     }
 }
@@ -332,11 +361,11 @@ private fun weatherIcon(code: Int): androidx.compose.ui.graphics.vector.ImageVec
 
 /** iPhone-style date: "Thu Jul" with the day in red, then a huge day number. */
 @Composable
-private fun DateCard(now: Long) {
+private fun DateCard(now: Long, shrink: Float = 1f) {
     val ink = LocalInk.current
     val d = Date(now)
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).testTag("standby_date"), contentAlignment = Alignment.CenterStart) {
-        val big = minOf(maxHeight.value * 0.7f, maxWidth.value * 0.6f).coerceAtLeast(64f)
+        val big = (minOf(maxHeight.value * 0.7f, maxWidth.value * 0.6f) * shrink).coerceAtLeast(40f)
         val top = (big * 0.24f).coerceIn(20f, 60f)
         Column {
             Row {
@@ -350,10 +379,10 @@ private fun DateCard(now: Long) {
 
 /** Two flip cards (hours, minutes) that flip down when the time changes. */
 @Composable
-private fun FlipClock(now: Long, is24: Boolean, animate: Boolean) {
+private fun FlipClock(now: Long, is24: Boolean, animate: Boolean, shrink: Float = 1f) {
     val (hh, mm) = timeText(now, is24).split(':')
     BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp).testTag("standby_flip"), contentAlignment = Alignment.Center) {
-        val cardH = minOf(maxHeight.value * 0.92f, maxWidth.value * 0.47f / 0.8f)
+        val cardH = minOf(maxHeight.value * 0.92f, maxWidth.value * 0.47f / 0.8f) * shrink
         val cardW = cardH * 0.8f
         Row(horizontalArrangement = Arrangement.spacedBy((cardW * 0.06f).dp)) {
             FlipCard(hh, cardW.dp, cardH.dp, animate, "standby_flip_hours")

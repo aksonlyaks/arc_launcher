@@ -614,6 +614,7 @@ private fun StandbyOptions(look: com.arc.launcher.data.Appearance, onEvent: (Lau
     val cfg = look.standbyCfg
     fun set(c: com.arc.launcher.data.StandbyConfig) = onEvent(LauncherEvent.SetAppearance(look.copy(standbyCfg = c)))
     Column(Modifier.fillMaxWidth().padding(start = 60.dp, end = 16.dp)) {
+        StandbyScaleSlider()
         Text("Clock colour", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.arc.launcher.data.StandbyColor.entries.forEach { c ->
@@ -652,4 +653,20 @@ private fun StandbyOptions(look: com.arc.launcher.data.Appearance, onEvent: (Lau
         title = "Change photo folder", subtitle = android.net.Uri.decode(cfg.photoFolder.substringAfterLast("/")).substringAfter(':').ifBlank { "Chosen folder" },
         modifier = Modifier.clickable { onEvent(LauncherEvent.PickStandbyPhotos) }.testTag("standby_photo_folder"), icon = Icons.Outlined.Folder,
     )
+}
+
+/** Left clock size for StandBy (also changed by pinching it in StandBy). */
+@Composable
+private fun StandbyScaleSlider() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var v by remember { mutableStateOf(com.arc.launcher.system.StandbyScalePrefs.get(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Left clock size: ${com.arc.launcher.data.StandbyScale.percent(v)}%", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).testTag("standby_scale_label"))
+        if (com.arc.launcher.data.StandbyScale.percent(v) != 100) TextButton(onClick = { v = 1f; com.arc.launcher.system.StandbyScalePrefs.set(ctx, 1f) }, modifier = Modifier.testTag("standby_scale_reset")) { Text("Reset") }
+    }
+    androidx.compose.material3.Slider(
+        value = v, onValueChange = { v = it }, valueRange = com.arc.launcher.data.StandbyScale.MIN..com.arc.launcher.data.StandbyScale.MAX, steps = 9,
+        onValueChangeFinished = { com.arc.launcher.system.StandbyScalePrefs.set(ctx, v) }, modifier = Modifier.testTag("standby_scale"),
+    )
+    Text("Above 100% the left side gets wider. Tip: pinch the clock in StandBy.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
