@@ -92,6 +92,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -577,7 +578,7 @@ private fun HomeContent(
                     .onGloballyPositioned { dockDrag.dockBounds = it.boundsInRoot() }.testTag("dock"),
             ) {
                 Row(Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    dockApps.forEach { app ->
+                    dockApps.forEach { app -> key(app.key) {
                         Box(Modifier.weight(1f).wiggle(editing), contentAlignment = Alignment.TopCenter) {
                             AppIcon(
                                 app = app,
@@ -591,7 +592,7 @@ private fun HomeContent(
                                 onEvent(LauncherEvent.UnpinDock(app))
                             }
                         }
-                    }
+                    } }
                 }
             }
         }
@@ -804,10 +805,10 @@ private fun ClockHeader() {
 @Composable
 private fun rememberIcon(app: AppInfo, icons: IconProvider, shaped: Boolean): ImageBitmap? {
     // Start from the cache so recycled grid cells show their icon on the first frame (smooth scrolling).
-    val bitmap by produceState(icons.cached(app, shaped), app.key, shaped) {
-        if (value == null) value = icons.icon(app, shaped)
-    }
-    return bitmap
+    // Keyed state: a reused slot (e.g. the dock switching to a smart dock) must not keep the previous app's icon.
+    val bitmap = remember(app.key, shaped) { mutableStateOf(icons.cached(app, shaped)) }
+    LaunchedEffect(app.key, shaped) { if (bitmap.value == null) bitmap.value = icons.icon(app, shaped) }
+    return bitmap.value
 }
 
 /** Icon with its notification badge overlaid at the top-right corner. */
@@ -850,10 +851,9 @@ internal fun iconColors(style: com.arc.launcher.data.IconStyle): Pair<Color, Col
 @Composable
 private fun UnifiedIcon(app: AppInfo, icons: IconProvider, size: Dp, description: String?, style: com.arc.launcher.data.IconStyle) {
     val (bg, fg) = iconColors(style)
-    val glyph by produceState(icons.cachedGlyph(app), app.key) {
-        if (value == null) value = Result.success(icons.glyph(app))
-    }
-    val g = glyph?.getOrNull()
+    val glyphState = remember(app.key) { mutableStateOf(icons.cachedGlyph(app)) }
+    LaunchedEffect(app.key) { if (glyphState.value == null) glyphState.value = Result.success(icons.glyph(app)) }
+    val g = glyphState.value?.getOrNull()
     val circle = Modifier.size(size).clip(CircleShape).background(bg)
         .then(if (style.outline) Modifier.border(1.5.dp, fg, CircleShape) else Modifier)
     Box(circle.testTag("unified_${app.label}"), contentAlignment = Alignment.Center) {
@@ -863,7 +863,7 @@ private fun UnifiedIcon(app: AppInfo, icons: IconProvider, size: Dp, description
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(fg),
                 modifier = Modifier.fillMaxSize().testTag("glyph_${app.label}"),
             )
-            glyph != null -> {
+            glyphState.value != null -> {
                 // No clean glyph: the original in grey, a bit smaller, inside the circle.
                 val b = rememberIcon(app, icons, shaped = false)
                 if (b != null) Image(
@@ -1629,6 +1629,7 @@ private fun builtInIcon(opt: WidgetOption) = when (com.arc.launcher.data.BuiltIn
     com.arc.launcher.data.BuiltInWidget.CODES -> Icons.Outlined.LocalShipping
     com.arc.launcher.data.BuiltInWidget.EQUALIZER -> Icons.Outlined.GraphicEq
     com.arc.launcher.data.BuiltInWidget.SHORTCUTS -> Icons.Outlined.Bolt
+    com.arc.launcher.data.BuiltInWidget.STANDBY -> Icons.Outlined.Bedtime
     null -> null
     else -> Icons.Outlined.Schedule
 }

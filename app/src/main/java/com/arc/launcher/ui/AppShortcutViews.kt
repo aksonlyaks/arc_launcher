@@ -18,6 +18,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -183,4 +189,21 @@ internal fun AppShortcutsDialog(raw: String?, apps: List<AppInfo>, onSave: (Stri
         confirmButton = { TextButton(onClick = { onSave(Shortcuts.encode(picked)) }, Modifier.testTag("shortcuts_save")) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** One-tap button that opens StandBy, charging or not. */
+@Composable
+internal fun StandbyButtonWidget(modifier: Modifier, onOpen: () -> Unit) {
+    WidgetCard(modifier, onClick = onOpen) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val icon = (minOf(maxWidth, maxHeight) * 0.38f).coerceIn(18.dp, 52.dp)
+            val tall = maxHeight >= 72.dp
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(icon + 16.dp).clip(CircleShape).background(Color(0xFF5E5CE6)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Bedtime, "Open StandBy", tint = Color.White, modifier = Modifier.size(icon))
+                }
+                if (tall) Text("StandBy", color = Color.White, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).testTag("standby_button_label"))
+            }
+        }
+    }
 }

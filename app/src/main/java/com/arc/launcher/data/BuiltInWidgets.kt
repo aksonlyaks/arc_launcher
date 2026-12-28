@@ -40,7 +40,8 @@ enum class BuiltInWidget(
     CLIPBOARD(22, "Clipboard", 4, 2, 2, 2),
     CODES(23, "Codes & deliveries", 4, 2, 2, 1),
     EQUALIZER(24, "Equaliser", 4, 1, 2, 1),
-    SHORTCUTS(25, "App shortcuts", 4, 1, 2, 1);
+    SHORTCUTS(25, "App shortcuts", 4, 1, 2, 1),
+    STANDBY(26, "StandBy button", 1, 1, 1, 1);
 
     /** The clock styles: a tap opens the Clock app. */
     val isClock get() = this in setOf(CLOCK, DIAL_CLOCK, BIG_CLOCK, FLIP_WEATHER, STACKED_TIME, TWO_TONE, TIME_CARD, STACKED_DATE)
