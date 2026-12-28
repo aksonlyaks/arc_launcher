@@ -11,7 +11,7 @@ import kotlin.math.tan
 enum class StandbyClock(val title: String) { BOLD("Bold"), PURPLE("Purple"), OCEAN("Ocean"), ANALOG("Analog"), MAP("World map"), WORLD("World") }
 
 /** Left half of the widgets view. */
-enum class StandbyLeft(val title: String) { DIGITAL("Digital clock"), ANALOG("Analog clock") }
+enum class StandbyLeft(val title: String) { DIGITAL("Digital clock"), FLIP("Flip clock"), DATE("Date"), ANALOG("Analog clock") }
 
 /** Right half of the widgets view. */
 enum class StandbyRight(val title: String) { MONTH("Month"), CALENDAR("Up next"), WEATHER("Weather"), ALARM("Alarm"), MUSIC("Music") }

@@ -13,6 +13,15 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbCloudy
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dehaze
+import androidx.compose.material.icons.rounded.Umbrella
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.foundation.Image
@@ -159,7 +168,10 @@ fun StandbyScreen(
     val pages = cfg.pages
     val pager = rememberPagerState(pages.indexOf(state.page).coerceAtLeast(0)) { pages.size }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { i -> onState { it.copy(page = pages[i]) } } }
-    CompositionLocalProvider(LocalInk provides ink, LocalPalette provides cfg.color.palette.map { Color(it) }) {
+    CompositionLocalProvider(
+        LocalInk provides ink, LocalPalette provides cfg.color.palette.map { Color(it) },
+        androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont)),
+    ) {
         Box(
             Modifier.fillMaxSize().background(Color.Black)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onExit)
@@ -219,14 +231,15 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
         val wide = maxWidth > maxHeight
         val left = rememberChoice(StandbyLeft.entries, state.left) { l -> onChange { it.copy(left = l) } }
         val right = rememberChoice(StandbyRight.entries, state.right) { r -> onChange { it.copy(right = r) } }
-        @Composable fun Left(m: Modifier) = Card(m) {
+        // Flip, date and weather sit straight on black, like iPhone.
+        @Composable fun Left(m: Modifier) = Card(m, bare = StandbyLeft.entries[left.currentPage] != StandbyLeft.DIGITAL && StandbyLeft.entries[left.currentPage] != StandbyLeft.ANALOG) {
             VerticalPager(left, Modifier.fillMaxSize().testTag("standby_left")) { i ->
                 when (StandbyLeft.entries[i]) {
                     StandbyLeft.DIGITAL -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val (hh, mm) = timeText(now, is24).split(':')
                             val on = rememberBlink(animate)
-                            val st = androidx.compose.ui.text.TextStyle(fontSize = (maxHeight.value * 0.36f).coerceIn(36f, 120f).sp, fontWeight = FontWeight.Bold)
+                            val st = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, fontSize = (maxHeight.value * 0.36f).coerceIn(36f, 120f).sp, fontWeight = FontWeight.Bold)
                             Row(Modifier.testTag("standby_time_row")) {
                                 Text(hh, color = ink.main, style = st, modifier = Modifier.testTag("standby_time"))
                                 Text(":", color = ink.main.copy(alpha = if (on) 1f else 0.15f), style = st, modifier = Modifier.testTag("standby_colon"))
@@ -234,11 +247,13 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
                             }
                         }
                     }
+                    StandbyLeft.FLIP -> FlipClock(now, is24, animate)
+                    StandbyLeft.DATE -> DateCard(now)
                     StandbyLeft.ANALOG -> Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Dial(now, animate, Modifier.fillMaxHeight().aspectRatio(1f)) }
                 }
             }
         }
-        @Composable fun Right(m: Modifier) = Card(m) {
+        @Composable fun Right(m: Modifier) = Card(m, bare = StandbyRight.entries[right.currentPage] == StandbyRight.WEATHER) {
             VerticalPager(right, Modifier.fillMaxSize().testTag("standby_right")) { i ->
                 when (StandbyRight.entries[i]) {
                     StandbyRight.MONTH -> MonthCard(now)
@@ -255,8 +270,8 @@ private fun WidgetsView(now: Long, is24: Boolean, data: StandbyData, state: Stan
 }
 
 @Composable
-private fun Card(m: Modifier, content: @Composable () -> Unit) =
-    Box(m.fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(LocalInk.current.card)) { content() }
+private fun Card(m: Modifier, bare: Boolean = false, content: @Composable () -> Unit) =
+    Box(m.fillMaxHeight().clip(RoundedCornerShape(28.dp)).background(if (bare) Color.Transparent else LocalInk.current.card)) { content() }
 
 @Composable
 private fun CalendarCard(now: Long, is24: Boolean, events: List<CalendarEvent>) {
@@ -280,12 +295,121 @@ private fun CalendarCard(now: Long, is24: Boolean, events: List<CalendarEvent>) 
 @Composable
 private fun WeatherCard(w: WeatherInfo?) {
     val ink = LocalInk.current
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp).testTag("standby_weather_card"), verticalArrangement = Arrangement.Center) {
-        if (w == null) { Text("Weather is off or loading", color = ink.soft, fontSize = 14.sp); return@Column }
-        Text((w.place ?: "Here") + " ➤", color = ink.main, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text("${w.tempC}°", color = if (ink.night) ink.main else Color(0xFFC9B6FF), fontSize = 84.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("standby_weather"))
-        Text((if (ink.night) "" else Weather.symbol(w.code) + "  ") + w.description.replaceFirstChar { it.uppercase() }, color = ink.main, fontSize = 18.sp)
-        w.daily.firstOrNull()?.let { Text("H:${it.maxC}°  L:${it.minC}°", color = ink.main, fontSize = 18.sp, modifier = Modifier.testTag("standby_hilo")) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).testTag("standby_weather_card"), contentAlignment = Alignment.CenterStart) {
+        if (w == null) { Text("Weather is off or loading", color = ink.soft, fontSize = 14.sp); return@BoxWithConstraints }
+        val temp = (maxHeight.value * 0.42f).coerceIn(48f, 132f)
+        val small = (temp * 0.2f).coerceIn(14f, 24f)
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(w.place ?: "Here", color = ink.main, fontSize = small.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).testTag("standby_weather_place"))
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.NearMe, null, tint = ink.main, modifier = Modifier.padding(start = 6.dp).size((small * 0.8f).dp))
+            }
+            Text("${w.tempC}°", color = ink.main, fontSize = temp.sp, fontWeight = FontWeight.Medium, lineHeight = temp.sp, letterSpacing = (-temp * 0.03f).sp, modifier = Modifier.testTag("standby_weather"))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(weatherIcon(w.code), null, tint = ink.main, modifier = Modifier.size((small * 1.1f).dp))
+                Text(w.description.replaceFirstChar { it.uppercase() }, color = ink.main, fontSize = small.sp, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+            w.daily.firstOrNull()?.let { Text("H:${it.maxC}° L:${it.minC}°", color = ink.main, fontSize = small.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp).testTag("standby_hilo")) }
+        }
+    }
+}
+
+/** A Material icon for a WMO weather code. */
+private fun weatherIcon(code: Int): androidx.compose.ui.graphics.vector.ImageVector = with(androidx.compose.material.icons.Icons.Rounded) {
+    when (code) {
+        0 -> WbSunny
+        1, 2 -> WbCloudy
+        3 -> Cloud
+        45, 48 -> Dehaze
+        in 51..67, in 80..82 -> Umbrella
+        in 71..77, 85, 86 -> AcUnit
+        in 95..99 -> Thunderstorm
+        else -> Cloud
+    }
+}
+
+/** iPhone-style date: "Thu Jul" with the day in red, then a huge day number. */
+@Composable
+private fun DateCard(now: Long) {
+    val ink = LocalInk.current
+    val d = Date(now)
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).testTag("standby_date"), contentAlignment = Alignment.CenterStart) {
+        val big = (maxHeight.value * 0.6f).coerceIn(64f, 190f)
+        val top = (big * 0.3f).coerceIn(20f, 52f)
+        Column {
+            Row {
+                Text(SimpleDateFormat("EEE", Locale.getDefault()).format(d), color = if (ink.night) ink.main else Color(0xFFFF453A), fontSize = top.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("standby_date_day"))
+                Text(" " + SimpleDateFormat("MMM", Locale.getDefault()).format(d), color = ink.soft, fontSize = top.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(SimpleDateFormat("d", Locale.getDefault()).format(d), color = ink.main, fontSize = big.sp, fontWeight = FontWeight.Medium, lineHeight = big.sp, letterSpacing = (-big * 0.03f).sp, modifier = Modifier.testTag("standby_date_num"))
+        }
+    }
+}
+
+/** Two flip cards (hours, minutes) that flip down when the time changes. */
+@Composable
+private fun FlipClock(now: Long, is24: Boolean, animate: Boolean) {
+    val (hh, mm) = timeText(now, is24).split(':')
+    BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp).testTag("standby_flip"), contentAlignment = Alignment.Center) {
+        val cardH = minOf(maxHeight.value * 0.92f, maxWidth.value * 0.47f / 0.8f)
+        val cardW = cardH * 0.8f
+        Row(horizontalArrangement = Arrangement.spacedBy((cardW * 0.06f).dp)) {
+            FlipCard(hh, cardW.dp, cardH.dp, animate, "standby_flip_hours")
+            FlipCard(mm, cardW.dp, cardH.dp, animate, "standby_flip_minutes")
+        }
+    }
+}
+
+private val FlipTop = Color(0xFFF4F4F4)
+private val FlipBottom = Color(0xFFD9D9D9)
+private val FlipInk = Color(0xFF151515)
+
+@Composable
+private fun FlipCard(value: String, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, animate: Boolean, tag: String) {
+    val ink = LocalInk.current
+    var shown by remember { mutableStateOf(value) }
+    var old by remember { mutableStateOf(value) }
+    val turn = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(value) {
+        if (value == shown) return@LaunchedEffect
+        old = shown; shown = value
+        if (animate) { turn.snapTo(0f); turn.animateTo(1f, tween(600)) } else turn.snapTo(1f)
+    }
+    val p = turn.value
+    val face = if (ink.night) ink.card else FlipTop
+    val faceLow = if (ink.night) ink.card else FlipBottom
+    val digits = if (ink.night) ink.main else FlipInk
+    val radius = RoundedCornerShape(h * 0.12f)
+    @Composable fun Half(text: String, top: Boolean, m: Modifier = Modifier) = Box(
+        m.width(w).height(h / 2).clip(if (top) RoundedCornerShape(topStart = h * 0.12f, topEnd = h * 0.12f) else RoundedCornerShape(bottomStart = h * 0.12f, bottomEnd = h * 0.12f))
+            .background(Brush.verticalGradient(if (top) listOf(face, face.copy(alpha = 0.96f)) else listOf(faceLow, faceLow.copy(alpha = 0.92f)))),
+    ) {
+        Box(
+            Modifier.width(w).wrapContentHeight(if (top) Alignment.Top else Alignment.Bottom, unbounded = true).height(h)
+                .align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, color = digits, fontSize = (h.value * 0.5f).sp, fontWeight = FontWeight.Bold, letterSpacing = (-h.value * 0.015f).sp, maxLines = 1)
+        }
+    }
+    Box(Modifier.size(w, h).clip(radius).testTag(tag)) {
+        Column {
+            Half(shown, top = true)          // new top waits behind the falling flap
+            Half(if (p < 0.5f) old else shown, top = false)
+        }
+        if (p < 1f) {
+            if (p < 0.5f) Half(old, top = true, Modifier.align(Alignment.TopCenter).graphicsLayer {
+                rotationX = -180f * p; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f); cameraDistance = 12f * density
+            })
+            else Half(shown, top = false, Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                rotationX = 180f * (1f - p); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); cameraDistance = 12f * density
+            })
+        }
+        // Split line with hinge tabs.
+        Box(Modifier.align(Alignment.Center).fillMaxWidth().height(2.dp).background(Color.Black.copy(alpha = 0.45f)))
+        Box(Modifier.align(Alignment.CenterStart).size(5.dp, 14.dp).background(Color(0xFF555555)))
+        Box(Modifier.align(Alignment.CenterEnd).size(5.dp, 14.dp).background(Color(0xFF555555)))
+        Text(value, color = Color.Transparent, fontSize = 1.sp, modifier = Modifier.testTag(tag + "_text"))
     }
 }
 
@@ -400,7 +524,7 @@ private fun BoldClock(now: Long, is24: Boolean, animate: Boolean, fixed: List<Co
     val (hh, mm) = t.split(':')
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val size = minOf(maxHeight.value * 0.78f, maxWidth.value / (t.length * 0.6f)).coerceAtLeast(48f)
-        val font = androidx.compose.ui.text.TextStyle(fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = (-size * 0.04f).sp, lineHeight = size.sp)
+        val font = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = (-size * 0.04f).sp, lineHeight = size.sp)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("standby_bold_time")) {
             Text(hh, color = if (ink.night) ink.main else palette[0], style = font, modifier = Modifier.testTag("standby_bold_hours"))
             // Colon: two dots, the lower one see-through over the next digit.
@@ -426,6 +550,8 @@ private fun Dial(now: Long, animate: Boolean, modifier: Modifier, zone: TimeZone
     val sec = cal.get(Calendar.SECOND) + cal.get(Calendar.MILLISECOND) / 1000f
     val min = cal.get(Calendar.MINUTE) + sec / 60f
     val hr = cal.get(Calendar.HOUR) + min / 60f
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val face = remember { runCatching { androidx.core.content.res.ResourcesCompat.getFont(ctx, com.arc.launcher.R.font.inter_semibold) }.getOrNull() ?: android.graphics.Typeface.DEFAULT_BOLD }
     Canvas(modifier.testTag("standby_dial")) {
         val r = size.minDimension / 2
         val c = Offset(size.width / 2, size.height / 2)
@@ -437,7 +563,7 @@ private fun Dial(now: Long, animate: Boolean, modifier: Modifier, zone: TimeZone
         // Numbers 1–12.
         val paint = android.graphics.Paint().apply {
             isAntiAlias = true; color = android.graphics.Color.argb((ink.main.alpha * 255).toInt(), (ink.main.red * 255).toInt(), (ink.main.green * 255).toInt(), (ink.main.blue * 255).toInt())
-            textSize = r * 0.2f; textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            textSize = r * 0.2f; textAlign = android.graphics.Paint.Align.CENTER; typeface = face
         }
         for (n in 1..12) {
             val a = Math.toRadians(n * 30.0 - 90)
@@ -496,12 +622,12 @@ private fun PhotosView(now: Long, is24: Boolean, photos: List<com.arc.launcher.d
         }
         val white = Color.White.copy(alpha = if (ink.night) 0.5f else 0.95f)
         // Bottom right, like iPhone: place, then a big rounded time, then the date.
-        val round = androidx.compose.ui.text.font.FontFamily.SansSerif
+        val round = StandbyFont
         Column(Modifier.align(Alignment.BottomEnd).padding(horizontal = 28.dp, vertical = 22.dp), horizontalAlignment = Alignment.End) {
             pick?.place?.let { Text(it, color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.testTag("standby_photo_place")) }
             Text(
                 timeText(now, is24), color = white, fontSize = 76.sp, fontWeight = FontWeight.SemiBold, fontFamily = round,
-                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 8f)),
+                style = androidx.compose.ui.text.TextStyle(fontFamily = StandbyFont, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 8f)),
                 modifier = Modifier.testTag("standby_photo_time"),
             )
             pick?.date?.let {
@@ -701,3 +827,13 @@ private fun NavSplit(now: Long, is24: Boolean, nav: com.arc.launcher.data.NavInf
 }
 
 private fun mmss(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
+
+/** One font for every StandBy view (Inter Display, close to iPhone's look); only the weight changes. */
+internal val StandbyFont = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_light, FontWeight.Light),
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_bold, FontWeight.Bold),
+    androidx.compose.ui.text.font.Font(com.arc.launcher.R.font.inter_black, FontWeight.Black),
+)

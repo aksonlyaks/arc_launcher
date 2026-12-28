@@ -73,3 +73,7 @@ A launcher needs powerful permissions, so here is exactly what Arc does with the
 | Contacts | Universal search | Used only for search on the phone. |
 | Calendar, Activity recognition | Calendar and Steps widgets | Used only to show the widgets. |
 | Internet | Weather and the speed test | See above. |
+
+## Credits
+
+StandBy uses the Inter Display font by Rasmus Andersson, under the SIL Open Font License 1.1.

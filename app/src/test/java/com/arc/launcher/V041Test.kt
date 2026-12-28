@@ -92,7 +92,7 @@ class V041Test {
         rule.onNodeWithTag("standby_weather", useUnmergedTree = true).assertTextEquals("27°")
         rule.onNodeWithTag("standby_left", useUnmergedTree = true).performTouchInput { swipeUp() }
         rule.waitForIdle()
-        assertEquals(StandbyLeft.ANALOG, s().left)
+        assertEquals(StandbyLeft.FLIP, s().left)
         assertEquals(StandbyRight.WEATHER, s().right)
     }
 

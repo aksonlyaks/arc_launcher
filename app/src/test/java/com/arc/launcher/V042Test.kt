@@ -92,7 +92,7 @@ class V042Test {
         val today = java.time.LocalDate.now().toEpochDay()
         show(StandbyState(right = StandbyRight.WEATHER), StandbyData(weather = WeatherInfo(21, 0, listOf(DayForecast(today, 0, 21, 9)), "Seattle")))
         rule.onNodeWithTag("standby_weather", useUnmergedTree = true).assertTextEquals("21°")
-        rule.onNodeWithTag("standby_hilo", useUnmergedTree = true).assertTextEquals("H:21°  L:9°")
+        rule.onNodeWithTag("standby_hilo", useUnmergedTree = true).assertTextEquals("H:21° L:9°")
     }
 
     @Test fun boldClockSplitsDigits() {

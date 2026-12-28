@@ -6,4 +6,12 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <!-- StandBy: solid black, full screen, no wallpaper showing round the camera cutout. -->
+    <style name="Theme.ArcLauncher.Standby" parent="android:Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
 </resources>

@@ -86,7 +86,7 @@
             android:resizeableActivity="true"
             android:showWhenLocked="true"
             android:screenOrientation="fullUser"
-            android:theme="@style/Theme.ArcLauncher"
+            android:theme="@style/Theme.ArcLauncher.Standby"
             tools:targetApi="27" />
 
         <receiver android:name=".system.EqEngine$SessionReceiver" android:exported="true">
