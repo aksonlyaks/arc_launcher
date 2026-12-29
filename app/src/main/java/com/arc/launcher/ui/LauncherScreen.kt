@@ -93,6 +93,7 @@ import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Satellite
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -1630,6 +1631,7 @@ private fun builtInIcon(opt: WidgetOption) = when (com.arc.launcher.data.BuiltIn
     com.arc.launcher.data.BuiltInWidget.EQUALIZER -> Icons.Outlined.GraphicEq
     com.arc.launcher.data.BuiltInWidget.SHORTCUTS -> Icons.Outlined.Bolt
     com.arc.launcher.data.BuiltInWidget.STANDBY -> Icons.Outlined.Bedtime
+    com.arc.launcher.data.BuiltInWidget.IMD_WEATHER -> Icons.Outlined.Satellite
     null -> null
     else -> Icons.Outlined.Schedule
 }

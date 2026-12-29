@@ -32,6 +32,7 @@ class ArcNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        instance = this
         refresh(); publishTally(this)
         overlays?.destroy()
         overlays = OverlayHost(this).also { it.start() }
@@ -46,6 +47,8 @@ class ArcNotificationListener : NotificationListenerService() {
         )
     }
     override fun onListenerDisconnected() {
+        instance = null
+        com.arc.launcher.data.NoticeBus.cards.value = emptyList()
         overlays?.destroy(); overlays = null
         NotificationBadges.clear()
         com.arc.launcher.data.NotchBus.clear()
@@ -144,9 +147,44 @@ class ArcNotificationListener : NotificationListenerService() {
     private fun refresh() {
         val active = runCatching { activeNotifications }.getOrNull() ?: return
         NotificationBadges.publish(active.map { summarize(it) })
+        runCatching { notices(active) }
+    }
+
+    /** Readable notifications for StandBy's cards; keeps each one's tap action. */
+    private fun notices(active: Array<StatusBarNotification>) {
+        val pm = packageManager
+        val labels = HashMap<String, String>()
+        val raw = active.map { sbn ->
+            val n = sbn.notification
+            val ex = n.extras
+            val app = labels.getOrPut(sbn.packageName) { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString() }.getOrDefault(sbn.packageName) }
+            com.arc.launcher.data.NoticeRaw(
+                sbn.key, sbn.packageName, app,
+                ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString(),
+                (ex.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(android.app.Notification.EXTRA_TEXT))?.toString(),
+                sbn.postTime, sbn.isOngoing, (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0, sbn.isClearable,
+                media = ex.containsKey(android.app.Notification.EXTRA_MEDIA_SESSION),
+            )
+        }
+        val cards = com.arc.launcher.data.Notices.cards(raw, packageName)
+        val keep = cards.map { it.key }.toSet()
+        synchronized(taps) {
+            taps.clear()
+            active.filter { it.key in keep }.forEach { sbn -> sbn.notification.contentIntent?.let { taps[sbn.key] = it } }
+        }
+        com.arc.launcher.data.NoticeBus.cards.value = cards
     }
 
     companion object {
+        /** Tap actions of the notifications StandBy shows. */
+        private val taps = HashMap<String, android.app.PendingIntent>()
+        @Volatile private var instance: ArcNotificationListener? = null
+
+        /** Opens a StandBy notification card's app. */
+        fun open(key: String): Boolean = runCatching { synchronized(taps) { taps[key] }?.send(); true }.getOrDefault(false)
+        /** Clears a notification (swiped away on StandBy). */
+        fun dismiss(key: String) { runCatching { instance?.cancelNotification(key) } }
+
         private const val PREFS = "notify_tally"
         private const val KEY = "log"
         private val seen = HashSet<String>()

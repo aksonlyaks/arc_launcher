@@ -46,6 +46,14 @@ class StandbyActivity : ComponentActivity() {
         split = isInMultiWindowMode
     }
 
+    /** Opens a notification's app, asking to unlock first when the phone is locked. */
+    private fun openNotice(key: String) {
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() { com.arc.launcher.system.ArcNotificationListener.open(key) }
+        }) else com.arc.launcher.system.ArcNotificationListener.open(key)
+    }
+
     /** Opens Google Maps; [beside] asks Android to put it next to StandBy in split screen. */
     private fun openMaps(beside: Boolean) {
         val maps = packageManager.getLaunchIntentForPackage(com.arc.launcher.data.NavBus.GOOGLE_MAPS) ?: run {
@@ -90,6 +98,7 @@ class StandbyActivity : ComponentActivity() {
                                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         split = isInMultiWindowMode
         val leftScale = com.arc.launcher.system.StandbyScalePrefs.get(this)
+        val noticeText = com.arc.launcher.system.StandbyScalePrefs.noticeText(this)
         val info = AndroidDeviceInfo(this)
         val statePrefs = getSharedPreferences("standby_state", MODE_PRIVATE)
         val cities = com.arc.launcher.data.WorldClock.decode(cfg.cities)
@@ -124,12 +133,18 @@ class StandbyActivity : ComponentActivity() {
             val nav by com.arc.launcher.data.NavBus.nav.collectAsState()
             val minute = java.util.Calendar.getInstance().let { it.get(java.util.Calendar.HOUR_OF_DAY) * 60 + it.get(java.util.Calendar.MINUTE) }
             dim(look.standbyRed && Standby.isNight(minute, cfg.nightStart, cfg.nightEnd))
+            val notices by com.arc.launcher.data.NoticeBus.cards.collectAsState()
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val locked = remember(now / 5_000, notices) { keyguard?.isKeyguardLocked == true }
             StandbyScreen(
                 now, DateFormat.is24HourFormat(this),
                 StandbyData(
                     weather, alarm, events, media, counts.keys.sorted(), ::iconFor, photos, sun, cities, info::mediaCommand,
                     place = weather?.place, here = here, volume = volume,
                     nav = nav, onOpenNav = { openMaps(beside = split) }, onSplitMaps = { openMaps(beside = true) },
+                    notices = notices, locked = locked, noticeText = noticeText,
+                    onNotice = { key -> openNotice(key) },
+                    onDismissNotice = { key -> com.arc.launcher.system.ArcNotificationListener.dismiss(key) },
                     onVolume = { d ->
                         runCatching { am?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (d > 0) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0) }
                         volTick++

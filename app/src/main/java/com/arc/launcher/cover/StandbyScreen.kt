@@ -1,5 +1,7 @@
 package com.arc.launcher.cover
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -143,6 +145,12 @@ class StandbyData(
     val onOpenNav: () -> Unit = {},
     /** Puts Google Maps beside StandBy in split screen. */
     val onSplitMaps: () -> Unit = {},
+    /** Notification cards (newest first); text is hidden while [locked] unless [noticeText]. */
+    val notices: List<com.arc.launcher.data.NoticeCard> = emptyList(),
+    val locked: Boolean = false,
+    val noticeText: Boolean = false,
+    val onNotice: (String) -> Unit = {},
+    val onDismissNotice: (String) -> Unit = {},
 )
 
 /**
@@ -260,6 +268,18 @@ private fun WidgetsView(
         val wide = maxWidth > maxHeight
         val left = rememberChoice(StandbyLeft.entries, state.left) { l -> onChange { it.copy(left = l) } }
         val right = rememberChoice(StandbyRight.entries, state.right) { r -> onChange { it.copy(right = r) } }
+        // A new notification turns the right side to the cards for a few seconds, then back.
+        val opened = remember { System.currentTimeMillis() }
+        val newest = com.arc.launcher.data.Notices.fresh(data.notices, opened)
+        LaunchedEffect(newest?.key, newest?.time) {
+            if (newest == null || !animate) return@LaunchedEffect
+            val back = right.currentPage
+            val cards = StandbyRight.NOTIFICATIONS.ordinal
+            if (back == cards) return@LaunchedEffect
+            right.animateScrollToPage(cards)
+            kotlinx.coroutines.delay(com.arc.launcher.data.Notices.PEEK_MS)
+            if (right.currentPage == cards) right.animateScrollToPage(back)
+        }
         // Flip, date and weather sit straight on black, like iPhone.
         @Composable fun Left(m: Modifier) = Card(m.then(pinch).testTag("standby_left_card"), bare = StandbyLeft.entries[left.currentPage] != StandbyLeft.DIGITAL && StandbyLeft.entries[left.currentPage] != StandbyLeft.ANALOG) {
             VerticalPager(left, Modifier.fillMaxSize().testTag("standby_left")) { i ->
@@ -292,6 +312,7 @@ private fun WidgetsView(
                     StandbyRight.WEATHER -> WeatherCard(data.weather)
                     StandbyRight.ALARM -> AlarmCard(now, is24, data.alarm)
                     StandbyRight.MUSIC -> MusicCard(data.media, data.onMedia)
+                    StandbyRight.NOTIFICATIONS -> NoticeCards(now, data)
                 }
             }
         }
@@ -872,3 +893,55 @@ internal val StandbyFont = androidx.compose.ui.text.font.FontFamily(
 /** Calendar highlights are iPhone orange (dim at night). */
 private val CalendarOrange = Color(0xFFFF9F0A)
 private fun calendarHighlight(ink: Ink) = if (ink.night) ink.accent else CalendarOrange
+
+/** StandBy's notification cards: swipe one sideways to clear it, tap to open its app. */
+@Composable
+private fun NoticeCards(now: Long, data: StandbyData) {
+    val ink = LocalInk.current
+    val list = data.notices
+    if (list.isEmpty()) {
+        Box(Modifier.fillMaxSize().testTag("standby_notices_empty"), contentAlignment = Alignment.Center) {
+            Text("No notifications", color = ink.soft, fontSize = 18.sp)
+        }
+        return
+    }
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.fillMaxSize().padding(10.dp).testTag("standby_notices"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(list.size, key = { list[it].key }) { i ->
+            val c = list[i]
+            val (title, text) = com.arc.launcher.data.Notices.shown(c, data.locked, data.noticeText)
+            var dx by remember { mutableFloatStateOf(0f) }
+            Row(
+                Modifier.fillMaxWidth().graphicsLayer { translationX = dx; alpha = 1f - (kotlin.math.abs(dx) / 600f).coerceIn(0f, 0.8f) }
+                    .clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = if (ink.night) 0.06f else 0.1f))
+                    .pointerInput(c.key) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = { if (kotlin.math.abs(dx) > size.width * 0.35f) data.onDismissNotice(c.key) else dx = 0f },
+                            onDragCancel = { dx = 0f },
+                        ) { ch, d -> ch.consume(); dx += d }
+                    }
+                    .clickable { data.onNotice(c.key) }.padding(12.dp).testTag("standby_notice_$i"),
+                verticalAlignment = Alignment.Top,
+            ) {
+                val icon = data.icon(c.pkg)
+                if (icon != null) Image(icon, null, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)))
+                else Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(ink.card))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, color = ink.main, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("standby_notice_title_$i"))
+                        Text(ago(now, c.time), color = ink.soft, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                    }
+                    if (text.isNotBlank()) Text(text, color = ink.main.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("standby_notice_text_$i"))
+                    if (title != c.app) Text(c.app, color = ink.soft, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun ago(now: Long, t: Long): String {
+    val m = ((now - t) / 60_000).coerceAtLeast(0)
+    return when { m < 1 -> "now"; m < 60 -> "${m}m"; m < 24 * 60 -> "${m / 60}h"; else -> "${m / 1440}d" }
+}

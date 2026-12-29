@@ -37,7 +37,8 @@ class V049Test {
         }
         rule.waitForIdle()
         val row = rule.onNodeWithTag("standby_time_row", useUnmergedTree = true).getBoundsInRoot()
-        assertTrue("clock ${row.width}", row.width > 330.dp)
+        val card = rule.onNodeWithTag("standby_left", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("clock ${row.width} of ${card.width}", row.width > card.width * 0.65f)
         val temp = rule.onNodeWithTag("standby_weather", useUnmergedTree = true).getBoundsInRoot()
         assertTrue("temp ${temp.height}", temp.height > 170.dp)
     }

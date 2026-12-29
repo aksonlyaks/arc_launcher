@@ -669,4 +669,12 @@ private fun StandbyScaleSlider() {
         onValueChangeFinished = { com.arc.launcher.system.StandbyScalePrefs.set(ctx, v) }, modifier = Modifier.testTag("standby_scale"),
     )
     Text("Above 100% the left side gets wider. Tip: pinch the clock in StandBy.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var text by remember { mutableStateOf(com.arc.launcher.system.StandbyScalePrefs.noticeText(ctx)) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Notification text when locked", fontSize = 14.sp)
+            Text("Off: cards show only the app until you unlock.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(text, { text = it; com.arc.launcher.system.StandbyScalePrefs.setNoticeText(ctx, it) }, Modifier.testTag("standby_notice_text"))
+    }
 }

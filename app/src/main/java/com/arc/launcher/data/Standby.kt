@@ -14,7 +14,7 @@ enum class StandbyClock(val title: String) { BOLD("Bold"), PURPLE("Purple"), OCE
 enum class StandbyLeft(val title: String) { DIGITAL("Digital clock"), FLIP("Flip clock"), DATE("Date"), ANALOG("Analog clock") }
 
 /** Right half of the widgets view. */
-enum class StandbyRight(val title: String) { MONTH("Month"), CALENDAR("Up next"), WEATHER("Weather"), ALARM("Alarm"), MUSIC("Music") }
+enum class StandbyRight(val title: String) { MONTH("Month"), CALENDAR("Up next"), WEATHER("Weather"), ALARM("Alarm"), MUSIC("Music"), NOTIFICATIONS("Notifications") }
 
 /** Standby views, swiped through left and right. */
 enum class StandbyPage { WIDGETS, CLOCKS, PHOTOS }

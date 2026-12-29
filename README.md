@@ -34,6 +34,7 @@ A native Android home-screen launcher modeled on Microsoft Launcher, built with 
 - **Dynamic notch:** a pill round the front camera for calls, music, timers, charging, alerts, live internet speed and one-time codes. Hidden over payment apps and during StandBy.
 - **StandBy:** an iPhone-style bedside screen while charging and locked. Swipe between widgets (clocks, month, up next, weather, alarm, music), clock styles (Bold, Purple, Ocean, Analog, World map, World) and a photo slideshow. Full-screen Now Playing, a Google Maps split view while navigating (also works in Android split screen next to Google Maps), and dim red at night.
 - **Smart dock:** different dock apps for work hours, the car, headphones and night charging. Long-press any app › Add to Smart dock.
+- **IMD weather widget:** India Meteorological Department satellite and radar pictures (needs internet; images © IMD).
 - **App shortcuts:** an app's own long-press shortcuts in Arc's menu, and a widget of shortcuts you pick.
 - **Call blocker:** numbers, series, countries, hidden numbers and calls your operator labels as spam, with notifications, Unblock, and a backup that reads the Phone app's spam label.
 - **Equaliser:** iPhone-like and other presets, 10 bands, bass, spatial, loudness, Late Night and balance, set per speaker, headphones and Bluetooth device.
