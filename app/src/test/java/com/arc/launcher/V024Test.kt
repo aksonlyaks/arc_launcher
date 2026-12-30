@@ -133,7 +133,7 @@ class V024Test {
         vm.onEvent(LauncherEvent.OpenSettings)
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false, accessibilityEnabled = true)
+            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false)
         }
         rule.onNodeWithTag("edge_preview").performScrollTo()
         // Plain glow: no speed.

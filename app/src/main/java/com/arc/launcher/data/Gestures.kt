@@ -16,16 +16,11 @@ sealed class GestureAction(val code: String, val title: String, val isSystem: Bo
     data object LauncherSettings : GestureAction("settings", "Launcher settings", false)
     data object Notifications : GestureAction("notifications", "Open notifications", true)
     data object QuickSettings : GestureAction("quick_settings", "Open quick settings", true)
-    data object LockScreen : GestureAction("lock", "Lock screen", true)
-    data object RecentApps : GestureAction("recents", "Recent apps", true)
     data class LaunchApp(val appKey: String) : GestureAction("app:$appKey", "Open app", true)
-
-    /** Needs Arc's accessibility service (lock, recents). */
-    val needsAccessibility: Boolean get() = this == LockScreen || this == RecentApps
 
     companion object {
         val fixed: List<GestureAction> by lazy {
-            listOf(None, OpenDrawer, OpenSearch, Notifications, QuickSettings, LockScreen, RecentApps, LauncherSettings)
+            listOf(None, OpenDrawer, OpenSearch, Notifications, QuickSettings, LauncherSettings)
         }
 
         fun decode(code: String?): GestureAction? = when {
@@ -55,7 +50,7 @@ data class GestureConfig(val bindings: Map<Gesture, GestureAction> = DEFAULTS) {
         val DEFAULTS: Map<Gesture, GestureAction> = mapOf(
             Gesture.SWIPE_UP to GestureAction.OpenDrawer,
             Gesture.SWIPE_DOWN to GestureAction.Notifications,
-            Gesture.DOUBLE_TAP to GestureAction.LockScreen,
+            Gesture.DOUBLE_TAP to GestureAction.None,
             Gesture.PINCH_IN to GestureAction.LauncherSettings,
         )
 

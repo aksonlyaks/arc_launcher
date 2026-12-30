@@ -171,7 +171,6 @@ sealed interface LauncherEvent {
     data object OpenSettings : LauncherEvent
     data object CloseSettings : LauncherEvent
     data class SetGesture(val gesture: Gesture, val action: GestureAction) : LauncherEvent
-    data object EnableAccessibility : LauncherEvent
     data object SearchFocused : LauncherEvent
 
     // Feature 5

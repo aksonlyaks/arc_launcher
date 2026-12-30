@@ -16,7 +16,7 @@ class GestureConfigTest {
         val c = GestureConfig()
         assertEquals(GestureAction.OpenDrawer, c[Gesture.SWIPE_UP])
         assertEquals(GestureAction.Notifications, c[Gesture.SWIPE_DOWN])
-        assertEquals(GestureAction.LockScreen, c[Gesture.DOUBLE_TAP])
+        assertEquals(GestureAction.None, c[Gesture.DOUBLE_TAP])
         assertEquals(GestureAction.LauncherSettings, c[Gesture.PINCH_IN])
     }
 
@@ -37,14 +37,14 @@ class GestureConfigTest {
         val c = GestureConfig().with(Gesture.DOUBLE_TAP, GestureAction.LaunchApp("gone/Main"))
             .with(Gesture.SWIPE_DOWN, GestureAction.LaunchApp("kept/Main"))
         val p = c.prune(setOf("kept/Main"))
-        assertEquals(GestureAction.LockScreen, p[Gesture.DOUBLE_TAP])
+        assertEquals(GestureAction.None, p[Gesture.DOUBLE_TAP])
         assertEquals(GestureAction.LaunchApp("kept/Main"), p[Gesture.SWIPE_DOWN])
     }
 
     @Test fun actionFlags() {
-        assertTrue(GestureAction.LockScreen.isSystem && GestureAction.LockScreen.needsAccessibility)
-        assertTrue(GestureAction.RecentApps.needsAccessibility)
-        assertFalse(GestureAction.Notifications.needsAccessibility)
+        assertTrue(GestureAction.Notifications.isSystem)
+        // Saved "lock" / "recents" bindings from older versions fall back to the defaults.
+        assertEquals(GestureConfig(), GestureConfig.decode(mapOf("DOUBLE_TAP" to "lock", "PINCH_IN" to "recents")))
         assertFalse(GestureAction.OpenDrawer.isSystem)
         assertTrue(GestureAction.LaunchApp("a/b").isSystem)
     }

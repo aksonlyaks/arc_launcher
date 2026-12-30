@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.arc.launcher"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.arc.launcher"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 54
-        versionName = "0.51"
+        targetSdk = 36
+        versionCode = 55
+        versionName = "0.52"
     }
 
     buildTypes {

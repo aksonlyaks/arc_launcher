@@ -27,6 +27,10 @@ data class ImdPrefs(val view: ImdView = ImdView.SATELLITE, val sat: ImdSat = Imd
 }
 
 object Imd {
+    /** Attribution required for IMD imagery. */
+    const val CREDIT = "Source: IMD"
+    const val CREDIT_FULL = "Source: India Meteorological Department (mausam.imd.gov.in)"
+
     const val SATELLITE_PAGE = "https://satellite.imd.gov.in/"
     fun radarPage(id: String) = "https://mausam.imd.gov.in/responsive/radar.php?id=$id"
     /** Tried when the satellite page can't be read. */

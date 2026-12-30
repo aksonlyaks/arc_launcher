@@ -110,7 +110,7 @@ class V027NotchTest {
         vm.onEvent(LauncherEvent.SetAppearance(vm.state.value.appearance.copy(notch = NotchSettings(enabled = true))))
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false, accessibilityEnabled = false, notificationAccess = true)
+            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false, notificationAccess = true)
         }
         val call = rule.onNodeWithTag("call_block_row").fetchSemanticsNode().boundsInRoot
         val look = rule.onNodeWithTag("look_clock").fetchSemanticsNode().boundsInRoot

@@ -114,7 +114,7 @@ class V022Test {
         vm.onEvent(LauncherEvent.OpenSettings)
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { events += it; vm.onEvent(it) }, showClock = false, accessibilityEnabled = false)
+            LauncherScreen(s, NoIcons, true, { events += it; vm.onEvent(it) }, showClock = false)
         }
         rule.onNodeWithTag("edge_mode").assertDoesNotExist()
         rule.onNodeWithTag("edge_on").performScrollTo().performClick()
@@ -122,7 +122,6 @@ class V022Test {
         assertTrue(vm.state.value.appearance.edge.enabled)
         // Needs no accessibility service any more: notification access comes first.
         assertTrue(events.any { it == LauncherEvent.EnableNotificationAccess })
-        assertTrue(events.none { it == LauncherEvent.EnableAccessibility })
         rule.onNodeWithTag("edge_needs").performScrollTo()
         rule.onNodeWithTag("edge_mode").performScrollTo()
         rule.onNodeWithTag("edge_pulse_label").performScrollTo().assertTextEquals("Pulse length · 5 s")

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.arc.launcher.data.Disclosure
 import com.arc.launcher.data.BlockAction
 import com.arc.launcher.data.BlockRule
 import com.arc.launcher.data.CallBlock
@@ -115,8 +116,11 @@ internal fun CallBlockScreen(
 
     val roleAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { held = CallScreening.held(context) }
     val contactsAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contactsOk = it }
+    var disclosure by remember { mutableStateOf<PendingDisclosure?>(null) }
+    fun askContacts() { disclosure = PendingDisclosure(Disclosure.CONTACTS) { contactsAsk.launch(Manifest.permission.READ_CONTACTS) } }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        DisclosureDialog(disclosure) { disclosure = null }
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).testTag("call_block_screen")) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose, modifier = Modifier.testTag("call_close")) { Icon(Icons.Filled.Close, "Close") }
@@ -132,7 +136,7 @@ internal fun CallBlockScreen(
                     !CallScreening.supported -> Notice("Call blocking needs Android 10 or newer.", null, "call_role")
                     !held -> Notice(
                         "Let Arc screen calls. Your phone app stays the same; Arc only gets a say on incoming calls.",
-                        "Allow" to { CallScreening.request(context)?.let { runCatching { roleAsk.launch(it) } } },
+                        "Allow" to { disclosure = PendingDisclosure(Disclosure.CALL_SCREENING) { CallScreening.request(context)?.let { runCatching { roleAsk.launch(it) } } } },
                         "call_role",
                     )
                 }
@@ -153,7 +157,7 @@ internal fun CallBlockScreen(
                 Title("From your recent calls")
                 RecentSection(
                     recent, cfg,
-                    onAsk = { logAsk.launch(Manifest.permission.READ_CALL_LOG) },
+                    onAsk = { disclosure = PendingDisclosure(Disclosure.CALL_LOG) { logAsk.launch(Manifest.permission.READ_CALL_LOG) } },
                     onBlock = { rule -> update(cfg.copy(rules = cfg.rules + rule)) },
                 )
 
@@ -203,14 +207,14 @@ internal fun CallBlockScreen(
                 ) { update(cfg.copy(blockInternational = it)) }
                 Toggle("Everyone not in contacts", "Only saved numbers ring", cfg.blockStrangers, "call_strangers") {
                     update(cfg.copy(blockStrangers = it))
-                    if (it && !contactsOk) contactsAsk.launch(Manifest.permission.READ_CONTACTS)
+                    if (it && !contactsOk) askContacts()
                 }
                 Toggle("Always let contacts through", "Saved numbers ring even if a rule matches", cfg.allowContacts, "call_contacts") {
                     update(cfg.copy(allowContacts = it))
-                    if (it && !contactsOk) contactsAsk.launch(Manifest.permission.READ_CONTACTS)
+                    if (it && !contactsOk) askContacts()
                 }
                 if ((cfg.allowContacts || cfg.blockStrangers) && !contactsOk) {
-                    Notice("Arc needs contacts access to know who's saved.", "Allow" to { contactsAsk.launch(Manifest.permission.READ_CONTACTS) }, "call_contacts_needed")
+                    Notice("Arc needs contacts access to know who's saved.", "Allow" to { askContacts() }, "call_contacts_needed")
                 }
                 if (cfg.rules.none { it is BlockRule.Prefix && it.prefix == cfg.home + CallRules.TELEMARKETING_IN } && cfg.home == "91") {
                     Notice(

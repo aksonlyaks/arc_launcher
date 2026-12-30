@@ -79,24 +79,15 @@ class AndroidIntegrationTest {
         val store = SharedPrefsLayoutStore(ctx)
         assertEquals(com.arc.launcher.data.GestureConfig(), store.loadGestures())
         val cfg = com.arc.launcher.data.GestureConfig()
-            .with(com.arc.launcher.data.Gesture.PINCH_IN, com.arc.launcher.data.GestureAction.RecentApps)
+            .with(com.arc.launcher.data.Gesture.PINCH_IN, com.arc.launcher.data.GestureAction.QuickSettings)
             .with(com.arc.launcher.data.Gesture.SWIPE_DOWN, com.arc.launcher.data.GestureAction.LaunchApp("a.b/a.b.Main"))
         store.saveGestures(cfg)
         assertEquals(cfg, SharedPrefsLayoutStore(ctx).loadGestures())
     }
 
-    @Test fun manifestDeclaresAccessibilityService() {
+    @Test fun manifestHasNoAccessibilityService() {
         val intent = Intent("android.accessibilityservice.AccessibilityService").setPackage(ctx.packageName)
-        val services = ctx.packageManager.queryIntentServices(intent, android.content.pm.PackageManager.GET_META_DATA)
-        val svc = services.single().serviceInfo
-        assertEquals(com.arc.launcher.system.ArcAccessibilityService::class.java.name, svc.name)
-        assertEquals(android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE, svc.permission)
-    }
-
-    @Test fun lockNeedsAccessibilityWhenServiceOff() {
-        assertTrue(!com.arc.launcher.system.ArcAccessibilityService.isEnabled(ctx))
-        assertEquals(com.arc.launcher.system.ActionResult.NEEDS_ACCESSIBILITY, com.arc.launcher.system.SystemActions.lockScreen())
-        assertEquals(com.arc.launcher.system.ActionResult.NEEDS_ACCESSIBILITY, com.arc.launcher.system.SystemActions.recents())
+        assertTrue(ctx.packageManager.queryIntentServices(intent, 0).isEmpty())
     }
 
     @Test fun mainActivityStartsAndSurvivesHomePress() {

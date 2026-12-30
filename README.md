@@ -55,20 +55,21 @@ Requirements: JDK 17 and the Android SDK (compileSdk 35). Arc supports Android 8
 A launcher needs powerful permissions, so here is exactly what Arc does with them:
 
 - **No accounts, ads, analytics, trackers or crash reporting.** Arc has no server. Crash logs are kept on the phone and shown to you only.
-- **Everything it reads stays on the phone.** App usage, notifications, contacts, calendar events, the call log, clipboard and the accessibility events are processed on the device and never uploaded. One-time codes are kept in memory only.
-- **Network requests: weather and the speed test.** The speed test downloads and uploads test data to Cloudflare (speed.cloudflare.com) only when you start it or open the network details. Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. Nothing else is sent, and no ID that identifies you is attached.
+- **Everything it reads stays on the phone.** App usage, notifications, contacts, calendar events, the call log and clipboard are processed on the device and never uploaded. One-time codes are kept in memory only.
+- **Network requests: weather and the speed test.** The speed test downloads and uploads test data to Cloudflare (speed.cloudflare.com) only when you start it or open the network details. Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. The IMD weather widget downloads public satellite and radar pictures from the India Meteorological Department's websites (mausam.imd.gov.in, satellite.imd.gov.in), with nothing about you attached. Nothing else is sent, and no ID that identifies you is attached.
 - **Web search hands off to your browser.** Arc itself sends nothing.
 - **Open source.** You can read every line, or build the APK yourself (see [Build](#build)).
 
 ## Permissions (all optional, asked when needed)
 
+Before Android's own prompt, Arc shows a short screen explaining what the permission is for and where the data goes. Arc has no accessibility service.
+
 | Permission | Used for | What Arc does **not** do |
 |---|---|---|
-| Accessibility service | Lock screen and Recents gestures; edge lighting | It notes only which app is in front. It doesn't read screen content, text or keystrokes. |
-| Notification access | Badges, the notch, codes & deliveries, StandBy navigation, the call blocker's spam-label backup | It reads notifications on the phone to show them. It keeps only counts, delivery status and item names; codes are never saved. |
+| Notification access | Badges, edge lighting, the notch, codes & deliveries, StandBy notification cards and navigation, the call blocker's spam-label backup | It reads notifications on the phone to show them. It keeps only counts, delivery status and item names; codes are never saved. |
 | Call screening role, Call log | Call blocker and recent-call suggestions | Calls are judged on the phone; nothing is sent. |
 | Precise location | Band and tower details in the network widget | Used only on the phone. |
-| Usage access | Screen time and most/least used apps | The data stays on the phone. |
+| Usage access | Screen time, most/least used apps, hiding edge lighting and the notch in payment apps | The data stays on the phone. |
 | Display over other apps | Edge lighting, the notch, opening StandBy | It draws only these and StandBy. |
 | Location (approximate) | Weather | Only approximate location, rounded, and only sent to Open-Meteo. |
 | Contacts | Universal search | Used only for search on the phone. |

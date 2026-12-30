@@ -37,10 +37,10 @@ internal data class Need(val name: String, val ask: LauncherEvent)
 
 /**
  * What's missing for an overlay feature. Both need notification access (it keeps them running) and "display
- * over other apps"; knowing which app opened needs usage access, unless the gestures service is on anyway.
+ * over other apps"; knowing which app opened needs usage access.
  */
 @Composable
-internal fun overlayNeeds(state: LauncherState, notificationAccess: Boolean, accessibilityEnabled: Boolean, frontApp: Boolean): List<Need> {
+internal fun overlayNeeds(state: LauncherState, notificationAccess: Boolean, frontApp: Boolean): List<Need> {
     val overlay = android.provider.Settings.canDrawOverlays(LocalContext.current)
     return listOfNotNull(
         if (!notificationAccess) Need("notification access", LauncherEvent.EnableNotificationAccess) else null,

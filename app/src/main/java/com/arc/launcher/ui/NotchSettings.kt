@@ -70,14 +70,14 @@ internal fun demoItem(d: NotchDemo, now: Long): NotchItem = when (d) {
 }
 
 @Composable
-internal fun NotchSection(state: LauncherState, accessibilityEnabled: Boolean, notificationAccess: Boolean, onEvent: (LauncherEvent) -> Unit) {
+internal fun NotchSection(state: LauncherState, notificationAccess: Boolean, onEvent: (LauncherEvent) -> Unit) {
     val look = state.appearance
     val notch = look.notch
     fun set(n: NotchSettings) = onEvent(LauncherEvent.SetAppearance(look.copy(notch = n)))
     var showApps by remember { mutableStateOf(false) }
 
     SectionTitle("Dynamic notch")
-    val needs = overlayNeeds(state, notificationAccess, accessibilityEnabled, frontApp = false)
+    val needs = overlayNeeds(state, notificationAccess, frontApp = false)
     ToggleRow(
         "Dynamic notch",
         if (needs.isEmpty()) "Calls, music, timers and notifications grow out of the camera"

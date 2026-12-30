@@ -116,7 +116,7 @@ class V026Test {
         vm.onEvent(LauncherEvent.OpenSettings)
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false, accessibilityEnabled = false, notificationAccess = true)
+            LauncherScreen(s, NoIcons, true, { vm.onEvent(it) }, showClock = false, notificationAccess = true)
         }
         rule.onNodeWithTag("notch_needs").performScrollTo() // display over other apps still missing
         rule.onNodeWithTag("payment_apps").performScrollTo().performClick()

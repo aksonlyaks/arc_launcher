@@ -39,7 +39,7 @@ object ImdRepository {
         return ImdImage(f, sp.getString("$k.src", "").orEmpty(), sp.getLong("$k.at", f.lastModified()), label(p, station))
     }
 
-    private fun label(p: ImdPrefs, station: String) = if (p.view == ImdView.RADAR) "IMD radar · $station" else "INSAT · ${p.sat.title}"
+    private fun label(p: ImdPrefs, station: String) = if (p.view == ImdView.RADAR) "Radar · $station" else "INSAT · ${p.sat.title}"
 
     /** Downloads a fresh picture unless the cached one is newer than [Imd.REFRESH_MS] (or [force]). */
     suspend fun load(ctx: Context, p: ImdPrefs, station: String, force: Boolean = false): Result<ImdImage> = withContext(Dispatchers.IO) {

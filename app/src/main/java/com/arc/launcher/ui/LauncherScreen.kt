@@ -332,7 +332,6 @@ fun LauncherScreen(
     isDefaultLauncher: Boolean,
     onEvent: (LauncherEvent) -> Unit,
     showClock: Boolean = true,
-    accessibilityEnabled: Boolean = false,
     notificationAccess: Boolean = false,
     widgetContent: WidgetContent = { spot, lp, m -> PlaceholderWidget(spot, lp, m) },
     widgetPreview: suspend (WidgetOption) -> ImageBitmap? = { null },
@@ -382,7 +381,7 @@ fun LauncherScreen(
         ) {
             AppDrawer(state, icons, menus, onEvent)
         }
-        if (state.settingsOpen) LauncherSettingsScreen(state, isDefaultLauncher, accessibilityEnabled, onEvent, notificationAccess)
+        if (state.settingsOpen) LauncherSettingsScreen(state, isDefaultLauncher, onEvent, notificationAccess)
         homeDrag.app?.let { app ->
             // The app under the finger while it's dragged from the drawer.
             val size = LocalIconSize.current

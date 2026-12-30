@@ -116,7 +116,7 @@ internal fun ImdWidget(raw: String?, modifier: Modifier, onSave: (String) -> Uni
                 else Text(error ?: "Loading from IMD…", color = Soft, fontSize = 13.sp, modifier = Modifier.testTag("imd_status"))
             }
             Text(
-                img?.let { "${it.label} · ${ago(it.fetchedAt)}" + (if (error != null) " · offline" else "") } ?: "India Meteorological Department",
+                img?.let { "${Imd.CREDIT} · ${it.label} · ${ago(it.fetchedAt)}" + (if (error != null) " · offline" else "") } ?: Imd.CREDIT_FULL,
                 color = Soft, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).testTag("imd_caption"),
             )
         }
@@ -127,7 +127,7 @@ internal fun ImdWidget(raw: String?, modifier: Modifier, onSave: (String) -> Uni
         val t = rememberTransformableState { z, p, _ -> scale = (scale * z).coerceIn(1f, 6f); pan = if (scale == 1f) Offset.Zero else pan + p }
         Box(Modifier.fillMaxSize().background(Color.Black).clickable { full = false }) {
             ImdPicture(img, Modifier.fillMaxSize().transformable(t).graphicsLayer { scaleX = scale; scaleY = scale; translationX = pan.x; translationY = pan.y })
-            Text(img!!.label + " · " + ago(img!!.fetchedAt), color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            Text(img!!.label + " · " + ago(img!!.fetchedAt) + "\n" + Imd.CREDIT_FULL, color = Color.White, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).testTag("imd_full_credit"))
         }
     }
 }

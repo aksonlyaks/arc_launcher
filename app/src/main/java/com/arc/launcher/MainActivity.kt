@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import android.os.SystemClock
+import com.arc.launcher.data.Disclosure
 import com.arc.launcher.data.AppLockSession
 import com.arc.launcher.system.AppAuthenticator
 import com.arc.launcher.system.SystemAppAuthenticator
@@ -36,7 +37,6 @@ import com.arc.launcher.data.AndroidContactSource
 import com.arc.launcher.data.AppInfo
 import com.arc.launcher.data.GestureAction
 import com.arc.launcher.system.ActionResult
-import com.arc.launcher.system.ArcAccessibilityService
 import com.arc.launcher.system.ArcNotificationListener
 import com.arc.launcher.data.NotificationBadges
 import android.service.notification.NotificationListenerService
@@ -113,7 +113,6 @@ class MainActivity : FragmentActivity() {
         if (result.resultCode == RESULT_OK) placeWidget(p) else cancelWidget(p.id)
     }
     private var isDefault by mutableStateOf(true)
-    private var a11yOn by mutableStateOf(false)
     private var badgesOn by mutableStateOf(false)
 
     private val roleRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -201,7 +200,7 @@ class MainActivity : FragmentActivity() {
             LauncherTheme(state.appearance) {
                 androidx.compose.runtime.CompositionLocalProvider(com.arc.launcher.ui.LocalDeviceInfo provides deviceInfo) {
                 LauncherScreen(
-                    state, icons, isDefault, ::handle, accessibilityEnabled = a11yOn, notificationAccess = badgesOn,
+                    state, icons, isDefault, ::handle, notificationAccess = badgesOn,
                     widgetContent = { spot, onLongPress, modifier -> HostedWidget(spot, onLongPress, modifier) },
                     widgetPreview = { widgetSource.preview(it) },
                 )
@@ -364,7 +363,6 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         if (vm.state.value.loaded) vm.onEvent(LauncherEvent.RefreshUsage)
         isDefault = isDefaultLauncher()
-        a11yOn = ArcAccessibilityService.isEnabled(this)
         badgesOn = ArcNotificationListener.isEnabled(this)
         if (badgesOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             // Ask the system to (re)bind the listener in case it was killed.
@@ -401,12 +399,12 @@ class MainActivity : FragmentActivity() {
                 Intent(Intent.ACTION_DELETE, Uri.fromParts("package", event.app.packageName, null))
             )
             LauncherEvent.SetDefaultLauncher -> requestDefault()
-            LauncherEvent.EnableAccessibility -> openAccessibilitySettings()
-            LauncherEvent.EnableNotificationAccess -> openNotificationAccessSettings()
+            LauncherEvent.EnableNotificationAccess ->
+                if (notificationAccessOn()) openNotificationAccessSettings() else disclose(Disclosure.NOTIFICATIONS) { openNotificationAccessSettings() }
             LauncherEvent.ChangeWallpaper -> {
                 if (!safeStart(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose wallpaper"))) Unit
             }
-            LauncherEvent.AllowContacts -> contactsPermission.launch(android.Manifest.permission.READ_CONTACTS)
+            LauncherEvent.AllowContacts -> disclose(Disclosure.CONTACTS) { contactsPermission.launch(android.Manifest.permission.READ_CONTACTS) }
             is LauncherEvent.OpenContact -> {
                 if (safeStart(Intent(Intent.ACTION_VIEW, event.contact.uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) vm.closeDrawer()
             }
@@ -424,18 +422,18 @@ class MainActivity : FragmentActivity() {
                 if (com.arc.launcher.data.BuiltInWidget.of(event.option) == null) pickWidget(event.option)
             }
             is LauncherEvent.WidgetTap -> openWidgetTarget(event)
-            LauncherEvent.RequestCalendarAccess -> calendarPermission.launch(android.Manifest.permission.READ_CALENDAR)
+            LauncherEvent.RequestCalendarAccess -> disclose(Disclosure.CALENDAR) { calendarPermission.launch(android.Manifest.permission.READ_CALENDAR) }
             LauncherEvent.RequestActivityAccess -> if (android.os.Build.VERSION.SDK_INT >= 29) {
-                calendarPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                disclose(Disclosure.ACTIVITY) { calendarPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION) }
             }
             is LauncherEvent.Media -> deviceInfo.mediaCommand(event.command)
             LauncherEvent.RequestNetDetailsAccess ->
                 if (com.arc.launcher.system.NetDetailsReader.hasLocation(this)) safeStart(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                else netPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-            LauncherEvent.RequestLocation -> locationPermission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
-            LauncherEvent.RequestOverlayPermission -> safeStart(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+                else disclose(Disclosure.PRECISE_LOCATION) { netPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)) }
+            LauncherEvent.RequestLocation -> disclose(Disclosure.LOCATION) { locationPermission.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }
+            LauncherEvent.RequestOverlayPermission -> disclose(Disclosure.OVERLAY) {
+                safeStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             LauncherEvent.OpenScreensaverSettings -> {
                 if (!runCatching { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
                     safeStart(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -459,9 +457,9 @@ class MainActivity : FragmentActivity() {
             }
             is LauncherEvent.AddWidget -> if (!vm.addWidget(event.id, event.cols, event.rows)) { cancelWidget(event.id); noRoom() }
             LauncherEvent.CopyWidgetLog -> copyWidgetLog()
-            LauncherEvent.RequestUsageAccess -> safeStart(
-                Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+            LauncherEvent.RequestUsageAccess -> disclose(Disclosure.USAGE) {
+                safeStart(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             else -> vm.onEvent(event)
         }
     }
@@ -515,8 +513,6 @@ class MainActivity : FragmentActivity() {
         val result = when (action) {
             GestureAction.Notifications -> SystemActions.openNotifications(this)
             GestureAction.QuickSettings -> SystemActions.openQuickSettings(this)
-            GestureAction.LockScreen -> SystemActions.lockScreen()
-            GestureAction.RecentApps -> SystemActions.recents()
             is GestureAction.LaunchApp -> {
                 vm.state.value.apps.firstOrNull { it.key == action.appKey }?.let { launch(it) }
                     ?: Toast.makeText(this, "That app isn't installed any more", Toast.LENGTH_SHORT).show()
@@ -526,17 +522,7 @@ class MainActivity : FragmentActivity() {
         }
         when (result) {
             ActionResult.DONE -> Unit
-            ActionResult.UNSUPPORTED -> Toast.makeText(this, "${action.title} needs Android 9 or newer", Toast.LENGTH_SHORT).show()
-            ActionResult.NEEDS_ACCESSIBILITY -> AlertDialog.Builder(this)
-                .setTitle("Turn on Arc gestures")
-                .setMessage(
-                    "\"${action.title}\" needs Arc's accessibility service. It is only used for gestures and doesn't read your screen.\n\n" +
-                        "Settings › Accessibility › Installed apps › Arc Launcher gestures › On.\n\n" +
-                        "If the switch is greyed out (Android 13+), open App info › ⋮ › Allow restricted settings first."
-                )
-                .setPositiveButton("Open settings") { _, _ -> openAccessibilitySettings() }
-                .setNegativeButton("Not now", null)
-                .show()
+            ActionResult.UNSUPPORTED -> Toast.makeText(this, "This phone doesn't allow \"${action.title}\" from a launcher", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -547,12 +533,21 @@ class MainActivity : FragmentActivity() {
         if (ok) vm.closeDrawer()
     }
 
-    private fun openNotificationAccessSettings() {
-        safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    /** Google Play "prominent disclosure": explains [d] in a dialog, then runs [go] if the user continues. */
+    internal fun disclose(d: Disclosure, go: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(d.title)
+            .setMessage(d.body)
+            .setPositiveButton(Disclosure.CONTINUE) { _, _ -> go() }
+            .setNegativeButton(Disclosure.NOT_NOW, null)
+            .show()
     }
 
-    private fun openAccessibilitySettings() {
-        safeStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    private fun notificationAccessOn() =
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+
+    private fun openNotificationAccessSettings() {
+        safeStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
     /** Runs [action] right away, or after fingerprint / screen-lock confirmation when the device has a lock. */

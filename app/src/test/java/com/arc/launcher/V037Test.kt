@@ -54,7 +54,7 @@ class V037Test {
         vm.onEvent(LauncherEvent.SetAppearance(vm.state.value.appearance.copy(notch = NotchSettings(enabled = true))))
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, vm::onEvent, showClock = false, accessibilityEnabled = true, notificationAccess = true)
+            LauncherScreen(s, NoIcons, true, vm::onEvent, showClock = false, notificationAccess = true)
         }
         rule.onNodeWithTag("notch_speed_mode_ALWAYS", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithTag("notch_speed_toggle", useUnmergedTree = true).performScrollTo().performClick()

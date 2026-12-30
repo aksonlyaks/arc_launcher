@@ -248,7 +248,7 @@ class V025Test {
         val asked = mutableListOf<LauncherEvent>()
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { asked += it; vm.onEvent(it) }, showClock = false, accessibilityEnabled = true, notificationAccess = false)
+            LauncherScreen(s, NoIcons, true, { asked += it; vm.onEvent(it) }, showClock = false, notificationAccess = false)
         }
         rule.onNodeWithTag("notch_on", useUnmergedTree = true).performScrollTo().performClick()
         rule.waitForIdle()

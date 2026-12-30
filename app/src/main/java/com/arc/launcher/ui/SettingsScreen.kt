@@ -57,7 +57,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.SortByAlpha
@@ -114,7 +113,6 @@ fun actionLabel(action: GestureAction, apps: List<AppInfo>): String = when (acti
 fun LauncherSettingsScreen(
     state: LauncherState,
     isDefaultLauncher: Boolean,
-    accessibilityEnabled: Boolean,
     onEvent: (LauncherEvent) -> Unit,
     notificationAccess: Boolean = false,
 ) {
@@ -270,10 +268,10 @@ fun LauncherSettingsScreen(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            EdgeLightSection(state, accessibilityEnabled, onEvent, notificationAccess)
+            EdgeLightSection(state, onEvent, notificationAccess)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            NotchSection(state, accessibilityEnabled, notificationAccess, onEvent)
+            NotchSection(state, notificationAccess, onEvent)
             PaymentAppsRow(state, onEvent)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -327,14 +325,6 @@ fun LauncherSettingsScreen(
                     isSelected = { a -> if (a == null) current is GestureAction.LaunchApp else a == current },
                 ) { a -> if (a == null) pickerFor = g else onEvent(LauncherEvent.SetGesture(g, a)) }
             }
-            val needsA11y = Gesture.entries.any { state.gestures[it].needsAccessibility }
-            if (needsA11y && !accessibilityEnabled) {
-                Text(
-                    "Lock screen and Recent apps need the accessibility service below.",
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("a11y_warning"),
-                )
-            }
 
             Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -356,14 +346,6 @@ fun LauncherSettingsScreen(
                 action = if (isDefaultLauncher) null else ("Set" to { onEvent(LauncherEvent.SetDefaultLauncher) }),
                 modifier = Modifier.testTag("perm_default"),
                 icon = Icons.Outlined.Home,
-            )
-            SettingRow(
-                title = "Gesture accessibility service",
-                subtitle = if (accessibilityEnabled) "On · some payment and bank apps refuse to open while this is on"
-                    else "Off · only needed for the lock screen and recent-apps gestures",
-                action = if (accessibilityEnabled) null else ("Turn on" to { onEvent(LauncherEvent.EnableAccessibility) }),
-                modifier = Modifier.testTag("perm_a11y"),
-                icon = Icons.Outlined.Accessibility,
             )
             SettingRow(
                 title = "Notification badges",

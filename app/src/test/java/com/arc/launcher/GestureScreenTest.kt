@@ -34,12 +34,12 @@ class GestureScreenTest {
     private val apps = listOf("Chrome", "Maps", "WhatsApp").map(::fakeApp)
     private val events = mutableListOf<LauncherEvent>()
 
-    private fun show(a11y: Boolean = false): LauncherViewModel {
+    private fun show(): LauncherViewModel {
         val vm = LauncherViewModel(FakeAppSource(apps), InMemoryLayoutStore(HomeLayout()), Dispatchers.Unconfined)
         vm.refresh()
         rule.setContent {
             val s by vm.state.collectAsState()
-            LauncherScreen(s, NoIcons, true, { events += it; vm.onEvent(it) }, showClock = false, accessibilityEnabled = a11y)
+            LauncherScreen(s, NoIcons, true, { events += it; vm.onEvent(it) }, showClock = false)
         }
         return vm
     }
@@ -112,21 +112,11 @@ class GestureScreenTest {
         assertTrue(events.contains(LauncherEvent.SearchFocused))
     }
 
-    @Test fun accessibilityWarningOnlyWhenNeededAndOff() {
-        val vm = show(a11y = false)
-        vm.onEvent(LauncherEvent.OpenSettings)
-        rule.onNodeWithTag("a11y_warning").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Turn on").performScrollTo().performClick()
-        assertEquals(LauncherEvent.EnableAccessibility, events.last())
-        // rebinding double-tap away from Lock removes the need
-        vm.onEvent(LauncherEvent.SetGesture(Gesture.DOUBLE_TAP, GestureAction.None))
-        rule.onNodeWithTag("a11y_warning").assertDoesNotExist()
-    }
-
-    @Test fun noWarningWhenServiceOn() {
-        val vm = show(a11y = true)
+    @Test fun noAccessibilityServiceOrLockGesture() {
+        val vm = show()
         vm.onEvent(LauncherEvent.OpenSettings)
         rule.onNodeWithTag("a11y_warning").assertDoesNotExist()
-        rule.onNodeWithText("On · some payment and bank apps refuse to open while this is on").assertExists()
+        rule.onNodeWithTag("perm_a11y").assertDoesNotExist()
+        rule.onNodeWithText("Lock screen").assertDoesNotExist()
     }
 }

@@ -60,9 +60,9 @@ class GestureViewModelTest {
     @Test fun systemActionsDoNotChangeState() {
         val vm = vm()
         val before = vm.state.value
-        vm.onEvent(LauncherEvent.GestureDetected(Gesture.DOUBLE_TAP)) // lock screen: Activity's job
+        vm.onEvent(LauncherEvent.GestureDetected(Gesture.SWIPE_DOWN)) // notifications: Activity's job
         assertEquals(before, vm.state.value)
-        assertEquals(GestureAction.LockScreen, vm.actionFor(Gesture.DOUBLE_TAP))
+        assertEquals(GestureAction.Notifications, vm.actionFor(Gesture.SWIPE_DOWN))
     }
 
     @Test fun setGestureUpdatesAndPersists() {
@@ -78,6 +78,6 @@ class GestureViewModelTest {
         val vm = vm(GestureStore(GestureConfig().with(Gesture.DOUBLE_TAP, GestureAction.LaunchApp(chrome.key))), source)
         source.apps = emptyList()
         vm.refresh()
-        assertEquals(GestureAction.LockScreen, vm.actionFor(Gesture.DOUBLE_TAP))
+        assertEquals(GestureAction.None, vm.actionFor(Gesture.DOUBLE_TAP))
     }
 }

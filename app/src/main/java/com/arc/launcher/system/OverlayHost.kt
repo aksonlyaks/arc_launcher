@@ -26,19 +26,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Which app is in front: its package, or null on the Home screen. Fed by the usage-access watcher, or straight
- * away by the accessibility service when that happens to be on.
+ * Which app is in front: its package, or null on the Home screen. Fed by the usage-access watcher.
  */
 object FrontApp {
     private val _pkg = MutableStateFlow<String?>(null)
     val pkg: StateFlow<String?> = _pkg
 
-    /** When the accessibility service last reported; the watcher stays quiet while it's fresh. */
-    @Volatile var reportedByService = 0L
-        private set
-
-    fun set(pkg: String?, fromService: Boolean = false) {
-        if (fromService) reportedByService = System.currentTimeMillis()
+    fun set(pkg: String?) {
         _pkg.value = pkg
     }
 
@@ -134,8 +128,6 @@ class OverlayHost(private val context: Context) {
         var since = System.currentTimeMillis() - 10_000
         while (scope.isActive) {
             if (power?.isInteractive == false) { delay(1_500); continue }
-            // The accessibility service, when on, reports instantly; don't fight it.
-            if (System.currentTimeMillis() - FrontApp.reportedByService < 5_000) { delay(1_000); continue }
             val now = System.currentTimeMillis()
             val next = withContext(Dispatchers.Default) { latest(usm, since, now) }
             since = now - 1_000

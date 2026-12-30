@@ -58,14 +58,14 @@ import kotlinx.coroutines.withContext
 
 /** Settings for the glow around the screen edge in the colour of the app that's open. */
 @Composable
-internal fun EdgeLightSection(state: LauncherState, accessibilityEnabled: Boolean, onEvent: (LauncherEvent) -> Unit, notificationAccess: Boolean = false) {
+internal fun EdgeLightSection(state: LauncherState, onEvent: (LauncherEvent) -> Unit, notificationAccess: Boolean = false) {
     val look = state.appearance
     val edge = look.edge
     fun set(e: EdgeLight) = onEvent(LauncherEvent.SetAppearance(look.copy(edge = e)))
     var showApps by remember { mutableStateOf(false) }
 
     SectionTitle("Edge lighting")
-    val needs = overlayNeeds(state, notificationAccess, accessibilityEnabled, frontApp = true)
+    val needs = overlayNeeds(state, notificationAccess, frontApp = true)
     ToggleRow(
         "Edge lighting",
         if (needs.isEmpty()) "Screen edge glows in the colour of the app you open"
