@@ -52,6 +52,8 @@ Requirements: JDK 17 and the Android SDK (compileSdk 35). Arc supports Android 8
 
 ## Privacy
 
+Full policy: [aksonlyaks.github.io/arc_launcher/privacy.html](https://aksonlyaks.github.io/arc_launcher/privacy.html)
+
 A launcher needs powerful permissions, so here is exactly what Arc does with them:
 
 - **No accounts, ads, analytics, trackers or crash reporting.** Arc has no server. Crash logs are kept on the phone and shown to you only.
