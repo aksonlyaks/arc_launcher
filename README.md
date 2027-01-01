@@ -60,6 +60,7 @@ A launcher needs powerful permissions, so here is exactly what Arc does with the
 - **Everything it reads stays on the phone.** App usage, notifications, contacts, calendar events, the call log and clipboard are processed on the device and never uploaded. One-time codes are kept in memory only.
 - **Network requests: weather and the speed test.** The speed test downloads and uploads test data to Cloudflare (speed.cloudflare.com) only when you start it or open the network details. Weather widgets send your approximate location (rounded to about 1 km) to [Open-Meteo](https://open-meteo.com), a free weather service that needs no account or key. Searching for a city in the world clock sends the city name you type. The IMD weather widget downloads public satellite and radar pictures from the India Meteorological Department's websites (mausam.imd.gov.in, satellite.imd.gov.in), with nothing about you attached. Nothing else is sent, and no ID that identifies you is attached.
 - **Web search hands off to your browser.** Arc itself sends nothing.
+- **No backups.** Arc turns off Android backup and phone-to-phone transfer, so its data never leaves the phone that way either.
 - **Open source.** You can read every line, or build the APK yourself (see [Build](#build)).
 
 ## Permissions (all optional, asked when needed)

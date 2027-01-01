@@ -252,6 +252,7 @@ sealed interface LauncherEvent {
     data class PlaceOnHome(val app: AppInfo, val page: Int, val x: Int, val y: Int) : LauncherEvent
     /** Handled by the Activity: copies recent widget-related log lines to the clipboard. */
     data object CopyWidgetLog : LauncherEvent
+    data object OpenPrivacyPolicy : LauncherEvent
 }
 
 class LauncherViewModel(

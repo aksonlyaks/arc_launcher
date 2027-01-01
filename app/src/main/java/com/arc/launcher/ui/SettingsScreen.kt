@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
@@ -336,6 +337,12 @@ fun LauncherSettingsScreen(
                     "$lockedCount locked · " + state.lockedApps.joinToString { it.label },
                 modifier = Modifier.clickable { showLocks = true }.testTag("locked_apps"),
                 icon = Icons.Outlined.Lock,
+            )
+            SettingRow(
+                title = "Privacy policy",
+                subtitle = "What Arc uses, why, and what leaves your phone",
+                modifier = Modifier.clickable { onEvent(LauncherEvent.OpenPrivacyPolicy) }.testTag("privacy_policy"),
+                icon = Icons.Outlined.Policy,
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

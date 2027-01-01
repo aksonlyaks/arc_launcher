@@ -457,6 +457,8 @@ class MainActivity : FragmentActivity() {
             }
             is LauncherEvent.AddWidget -> if (!vm.addWidget(event.id, event.cols, event.rows)) { cancelWidget(event.id); noRoom() }
             LauncherEvent.CopyWidgetLog -> copyWidgetLog()
+            LauncherEvent.OpenPrivacyPolicy ->
+                safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(Disclosure.POLICY_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             LauncherEvent.RequestUsageAccess -> disclose(Disclosure.USAGE) {
                 safeStart(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }

@@ -68,5 +68,6 @@ enum class Disclosure(val title: String, val body: String) {
     companion object {
         const val CONTINUE = "Continue"
         const val NOT_NOW = "Not now"
+        const val POLICY_URL = "https://aksonlyaks.github.io/arc_launcher/privacy.html"
     }
 }

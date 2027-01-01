@@ -4,7 +4,7 @@ title: Arc Launcher privacy policy
 
 # Arc Launcher privacy policy
 
-**Effective:** 1 January 2027 · **App:** Arc Launcher (`com.arc.launcher`) · **Developer:** Abhishek Singh
+**Effective:** 1 January 2027 (Arc v0.53 and later) · **App:** Arc Launcher (`com.arc.launcher`) · **Developer:** Abhishek Singh
 
 Arc Launcher ("Arc") is a home-screen app for Android. This policy explains what data Arc uses, why, and where it goes.
 
@@ -49,9 +49,9 @@ Arc also needs "display over other apps" to draw edge lighting, the notch and St
 
 No advertising ID or any other ID that identifies you is attached to these requests. Each service handles requests under its own privacy policy.
 
-## Android backup
+## Backup
 
-If backup is turned on in your phone's settings, Android may include Arc's settings in your phone's backup with Google or your phone's maker. These settings include your layout, widgets, block rules and clipboard history. Turn off backup in Android Settings if you don't want this.
+Arc turns off Android backup and phone-to-phone transfer for its data, so your settings, block rules and clipboard history are never copied to Google, your phone's maker or another phone.
 
 ## Keeping and deleting data
 
